@@ -126,7 +126,7 @@ You may want to look at {{RFC5802}} for that.
 Because this mechanism transports information that an attacker should not control, the HT mechanism **MUST** only be used over channels protected by Transport Layer Security (TLS, see {{RFC8446}}) or over similar integrity-protected and authenticated channels.
 Also, the application-protocol-specific extension that requests a new SASL-HT token **SHOULD** only be used over similarly protected channels.
 
-The family of HT mechanisms is not applicable for proxy authentication since they cannot carry an authorization identity string (authzid).
+The family of HT mechanisms is applicable for proxy authentication by carrying an authorization identity string (authzid, see{{RFC4422}}).
 
 # The HT Family of Mechanisms
 
@@ -181,16 +181,18 @@ The HT mechanism starts with the initiator-msg, which is sent by the initiator t
 The following lists the ABNF grammar for SASL-HT in general and initiator-msg in particular:
 
 ~~~
-initiator-msg          = authcid
+initiator-msg          = initiator-msg-bare NUL initiator-hashed-token
+initiator-msg-bare     = authcid
+                         NUL [ authzid ]
                          NUL extra-initiator-values
-                         NUL initiator-hashed-token
 authcid                = 1*255SAFE ;; MUST accept up to 255 octets
+authzid                = 1*255SAFE ;; MUST accept up to 255 octets
 extra-initiator-values = key-value-pairs
-key-value-pairs        = [ key-value-pair *( "," key-value-pair ) ]
-key-value-pair         = 1*key-value-char "=" 1*key-value-char
 initiator-hashed-token = 1*OCTET
 
-key-value-char     = ALPHA / DIGIT / "/" / "+" / "-" / "_"
+key-value-pairs = [ key-value-pair *( "," key-value-pair ) ]
+key-value-pair  = 1*key-value-char "=" 1*key-value-char
+key-value-char  = ALPHA / DIGIT / "/" / "+" / "-" / "_"
 
 NUL    = %0x00 ;; The null octet
 SAFE   = UTF1 / UTF2 / UTF3 / UTF4
@@ -205,12 +207,13 @@ UTF4   = %xF0 %x90-BF 2(UTF0) / %xF1-F3 3(UTF0) /
 UTF0   = %x80-BF
 ~~~
 
-The initiator's first message starts with the authentication identity (authcid, see{{RFC4422}}) as UTF-8 {{RFC3629}} encoded string and its terminating null octet followed by an optional set of comma-separated key/value pairs (extra-initiator-values).
-This, in turn, is followed by another null octet and the initiator-hashed-token.
+The initiator's first message starts with the authentication identity (authcid, see{{RFC4422}}) as UTF-8 {{RFC3629}} encoded string and its terminating null octet followed by an optional authorization identity string (authzid, see{{RFC4422}}) terminated by a null octet.
+This, in turn, is followed by an optional set of comma-separated key/value pairs (extra-initiator-values) followed by another null octet and the initiator-hashed-token.
+If no authzid is used, the authzid field remains empty, resulting in two consecutive null octets between the authcid and the extra-initiator-values.
 
 The extra-initiator-values allow the initiator to pass arbitrary key/value pairs to the responder during the initial exchange.
 Because these key/value pairs are appended to the initiator-hmac-message before the HMAC calculation, their integrity and authenticity are guaranteed by the resulting initiator-hashed-token.
-If no extra values are being sent, the extra-initiator-values field remains empty, resulting in two consecutive null octets between the authcid and the initiator-hashed-token.
+If no extra values are being sent, the extra-initiator-values field remains empty, resulting in two consecutive null octets between the authzid and the initiator-hashed-token. If also no authzid is used, this results in three null octets between the authcid and the initiator-hashed-token.
 
 The value of the initiator-hashed-token is defined as follows:
 
@@ -218,10 +221,10 @@ The value of the initiator-hashed-token is defined as follows:
 initiator-hashed-token := HMAC(token, initiator-hmac-message)
 initiator-hmac-message := "Initiator"
                           || cb-data
-                          || extra-initiator-values
+                          || initiator-msg-bare
 ~~~
 
-HMAC() is the function defined in {{RFC2104}} with H being the selected HT hash algorithm, 'cb-data' represents the data provided by the selected channel binding type, and 'token' are the UTF-8 encoded octets of the SASL-HT token string, which acts as a shared secret between initiator and responder.
+HMAC() is the function defined in {{RFC2104}} with H being the selected HT hash algorithm, 'cb-data' represents the data provided by the selected channel binding type, 'initiator-msg-bare' the full initiator message without the hashed token as defined above, and 'token' are the UTF-8 encoded octets of the SASL-HT token string, which acts as a shared secret between initiator and responder.
 
 The initiator-msg **MAY** be included in TLS 1.3 0-RTT early data, as specified in {{RFC8446}}.
 If this is the case, then the initiating entity **MUST NOT** contain any further application protocol payload in the early data besides the HT initiator-msg and potentially required framing of the SASL profile.
@@ -235,9 +238,9 @@ The responder **MUST** abort the SASL authentication if the early data contains 
 
 ## Initiator Authentication
 
-Upon receiving the initiator-msg, the responder calculates the value of initiator-hashed-token and compares it with the received value found in the initiator-msg.
-If both values are equal, then the initiator has been successfully authenticated.
-Otherwise, if both values are not equal, then authentication **MUST** fail.
+Upon receiving the initiator-msg the responder calculates the value of initiator-hashed-token and compares it with the received value found in the initiator-msg. If both values are not equal, then authentication **MUST** fail immediately.
+
+If both values are equal, it then checks the authzid provided. If it is either empty or the used HT-token is allowed to be used together with this authzid, the initiator has been successfully authenticated. Otherwise the authentication **MUST** fail.
 
 ## Final Responder Message
 
@@ -247,11 +250,11 @@ The ABNF for responder-msg is:
 
 ~~~
 responder-msg          = success-response / failure-response
-success-response       = NUL extra-responder-values
-                         NUL responder-hashed-token
+success-response       = success-response-bare NUL responder-hashed-token
+success-response-bare  = %x00 extra-responder-values
+failure-response       = %x01 failure-description
 extra-responder-values = key-value-pairs
 responder-hashed-token = 1*OCTET
-failure-response       = %x01 failure-description
 ~~~
 
 ### Success Response
@@ -263,7 +266,7 @@ This is followed by another null octet and the octet string of the result of the
 responder-hashed-token := HMAC(token, responder-hmac-message)
 responder-hmac-message := "Responder"
                           || cb-data
-                          || extra-responder-values
+                          || success-response-bare
 ~~~
 
 Similar to the initiator's message, the responder can use extra-responder-values to return arbitrary data.
@@ -278,7 +281,7 @@ A failure response starts with an octet whose value is set to one (0x01), follow
 ~~~
 failure-description     = "unknown-user" /
                           "invalid-token" /
-                          "other-error"/
+                          "other-error" /
                           failure-description-ext
 failure-description-ext = 1*SAFE ;; additional custom failure reasons
 ~~~
@@ -294,9 +297,9 @@ This section describes compliance with SASL mechanism requirements specified in 
 2.   Definition of server-challenges and client-responses:
      a)  HT is a client-first mechanism.
      b)  HT does send additional data with success (the responder-msg).
-3.   HT is not capable of transferring authorization identities from the client to the server.
+3.   HT is capable of transferring authorization identities from the client to the server.
 4.   HT does not offer any security layers (HT offers channel binding instead).
-5.   HT does not protect the authorization identity.
+5.   HT does protect the authorization identity.
 
 # Requirements for the Application-Protocol Extension {#requirements-for-the-applicationprotocol-extension}
 
