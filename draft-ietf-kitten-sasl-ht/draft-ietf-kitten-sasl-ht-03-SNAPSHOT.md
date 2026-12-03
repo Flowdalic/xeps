@@ -311,7 +311,7 @@ It is **RECOMMENDED** that the protocol defines a way for a client to request ro
 
 # Security Considerations {#security-considerations}
 
-The HT mechanism **MUST** be used over a TLS channel that has the session hash extension {{RFC7627}} negotiated.
+On TLS 1.2 or earlier the HT mechanism **MUST** be used over a TLS channel that has the session hash extension {{RFC7627}} negotiated.
 
 It is **RECOMMENDED** that implementations periodically require a full authentication using a strong SASL mechanism that does not use the SASL-HT token.
 
@@ -359,6 +359,6 @@ IANA is requested to add the following family of SASL mechanisms to the SASL Mec
 {:numbered="false"}
 
 This document benefited from discussions on the KITTEN WG mailing list.
-The authors especially thank Thijs Alkemade, Sam Whited, and Alexey Melnikov for their comments.
+The authors especially thank Thijs Alkemade, Sam Whited, Simon Josefsson, and Alexey Melnikov for their comments.
 Furthermore, we would like to thank Alexander Würstlein, who devised the idea to pin the token to a SASL mechanism for increased security.
 And last but not least, thanks to Matthew Wild for working on the -NONE variant of SASL-HT.
