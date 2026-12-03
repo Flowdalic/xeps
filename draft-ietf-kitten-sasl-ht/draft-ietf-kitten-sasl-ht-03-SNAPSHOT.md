@@ -123,7 +123,8 @@ You may want to look at {{RFC5802}} for that.
 
 ## Applicability
 
-Because this mechanism transports information that an attacker should not control, the HT mechanism **MUST** only be used over channels protected by Transport Layer Security (TLS, see {{RFC8446}}) or over similar integrity-protected and authenticated channels.
+Because this mechanism transports information that an attacker should not control, the HT mechanism **MUST** only be used over channels protected by Transport Layer Security (TLS, see {{RFC8446}}) or over similar integrity-protected and authenticated channels. The initiator **MUST** verify the channel authentication of the responder, the responder **MAY** verify the channel authentication of the initiator.
+
 Also, the application-protocol-specific extension that requests a new SASL-HT token **SHOULD** only be used over similarly protected channels.
 
 The family of HT mechanisms is applicable for proxy authentication by carrying an authorization identity string (authzid, see{{RFC4422}}).
