@@ -111,7 +111,7 @@ F) Service revokes the successfully used SASL-HT token
 ~~~
 {: figure name="Example sequence using the Hashed Token (HT) SASL mechanism" }
 
-The HT mechanism requires an accompanying, application-protocol-specific extension, which allows clients to request a new SASL-HT token (see [Section 5](#requirements-for-the-applicationprotocol-extension)).
+The HT mechanism requires an accompanying, application-protocol-specific extension, which allows clients to request a new SASL-HT token (see [Section 6](#requirements-for-the-applicationprotocol-extension)).
 Examples of such an application-protocol-specific extension based on HT are {{XEP-0397}} and {{XEP-0484}}.
 
 Since the SASL-HT token is not salted, and only one hash iteration is used, the HT mechanism is not suitable to protect long-lived shared secrets (e.g., "passwords").
@@ -182,14 +182,14 @@ The HT mechanism starts with the initiator-msg, which is sent by the initiator t
 The following lists the ABNF grammar for SASL-HT in general and initiator-msg in particular:
 
 ~~~
-initiator-msg          = initiator-msg-bare NUL initiator-hashed-token
-initiator-msg-bare     = authcid
-                         NUL [ authzid ]
-                         NUL extra-initiator-values
-authcid                = 1*255SAFE ;; MUST accept up to 255 octets
-authzid                = 1*255SAFE ;; MUST accept up to 255 octets
-extra-initiator-values = key-value-pairs
-initiator-hashed-token = 1*OCTET
+initiator-msg                      = initiator-msg-bare NUL initiator-hashed-token
+initiator-msg-bare                 = authcid
+                                     NUL [ authzid ]
+                                     NUL initiator-auth-security-extensions
+authcid                            = 1*255SAFE ;; MUST accept up to 255 octets
+authzid                            = 1*255SAFE ;; MUST accept up to 255 octets
+initiator-auth-security-extensions = key-value-pairs
+initiator-hashed-token             = 1*OCTET
 
 key-value-pairs = [ key-value-pair *( "," key-value-pair ) ]
 key-value-pair  = 1*key-value-char "=" 1*key-value-char
@@ -209,12 +209,12 @@ UTF0   = %x80-BF
 ~~~
 
 The initiator's first message starts with the authentication identity (authcid, see{{RFC4422}}) as UTF-8 {{RFC3629}} encoded string and its terminating null octet followed by an optional authorization identity string (authzid, see{{RFC4422}}) terminated by a null octet.
-This, in turn, is followed by an optional set of comma-separated key/value pairs (extra-initiator-values) followed by another null octet and the initiator-hashed-token.
-If no authzid is used, the authzid field remains empty, resulting in two consecutive null octets between the authcid and the extra-initiator-values.
+This, in turn, is followed by an optional set of Initiator Authentication Security Extensions (see [Section 5](#authentication-security-extensions)) encoded as comma-separated key/value pairs (initiator-auth-security-extensions) followed by another null octet and the initiator-hashed-token.
+If no authzid is used, the authzid field remains empty, resulting in two consecutive null octets between the authcid and the initiator-auth-security-extensions.
 
-The extra-initiator-values allow the initiator to pass arbitrary key/value pairs to the responder during the initial exchange.
+The Initiator Authentication Security Extensions allow the initiator to pass key/value pairs relevant to the authentication to the responder during the initial exchange. This **MUST NOT** be used for application level data.
 Because these key/value pairs are appended to the initiator-hmac-message before the HMAC calculation, their integrity and authenticity are guaranteed by the resulting initiator-hashed-token.
-If no extra values are being sent, the extra-initiator-values field remains empty, resulting in two consecutive null octets between the authzid and the initiator-hashed-token. If also no authzid is used, this results in three null octets between the authcid and the initiator-hashed-token.
+If no extra values are being sent, the initiator-auth-security-extensions field remains empty, resulting in two consecutive null octets between the authzid and the initiator-hashed-token. If also no authzid is used, this results in three null octets between the authcid and the initiator-hashed-token.
 
 The value of the initiator-hashed-token is defined as follows:
 
@@ -250,17 +250,17 @@ After the responder authenticated the initiator, the responder continues the SAS
 The ABNF for responder-msg is:
 
 ~~~
-responder-msg          = success-response / failure-response
-success-response       = success-response-bare NUL responder-hashed-token
-success-response-bare  = %x00 extra-responder-values
-failure-response       = %x01 failure-description
-extra-responder-values = key-value-pairs
-responder-hashed-token = 1*OCTET
+responder-msg                      = success-response / failure-response
+success-response                   = success-response-bare NUL responder-hashed-token
+success-response-bare              = %x00 responder-auth-security-extensions
+failure-response                   = %x01 failure-description
+responder-auth-security-extensions = key-value-pairs
+responder-hashed-token             = 1*OCTET
 ~~~
 
 ### Success Response
 
-A success response starts with an octet whose value is set to zero (null), followed by an optional set of comma-separated key/value pairs (extra-responder-values).
+A success response starts with an octet whose value is set to zero (null), followed by an optional set of Responder Authentication Security Extensions encoded as comma-separated key/value pairs (responder-auth-security-extensions) followed by another null octet and the initiator-hashed-token.
 This is followed by another null octet and the octet string of the result of the HMAC function (responder-hashed-token).
 
 ~~~
@@ -270,10 +270,10 @@ responder-hmac-message := "Responder"
                           || success-response-bare
 ~~~
 
-Similar to the initiator's message, the responder can use extra-responder-values to return arbitrary data.
-Because these values are incorporated into the responder-hmac-message prior to calculating the HMAC, the initiating entity can mutually authenticate the responder while simultaneously verifying the integrity of the provided key/value pairs.
+Similar to the initiator's message, the responder can use responder-auth-security-extensions to add Authentication Security Extensions (see [Section 5](#authentication-security-extensions)).
+Because these values are incorporated into the responder-hmac-message prior to calculating the HMAC, the initiating entity can mutually authenticate the responder while simultaneously verifying the integrity of the provided Authentication Security Extensions.
 
-The initiating entity **MUST** verify the responder-msg to achieve mutual authentication.
+The initiating entity **MUST** verify the responder-msg using the responder-hashed-token to achieve mutual authentication.
 
 ### Failure Response
 
@@ -282,6 +282,7 @@ A failure response starts with an octet whose value is set to one (0x01), follow
 ~~~
 failure-description     = "unknown-user" /
                           "invalid-token" /
+                          "unknown-mandatory-ASE" /
                           "other-error" /
                           failure-description-ext
 failure-description-ext = 1*SAFE ;; additional custom failure reasons
@@ -301,6 +302,13 @@ This section describes compliance with SASL mechanism requirements specified in 
 3.   HT is capable of transferring authorization identities from the client to the server.
 4.   HT does not offer any security layers (HT offers channel binding instead).
 5.   HT does protect the authorization identity.
+
+# Authentication Security Extensions {#authentication-security-extensions}
+
+Authentication Security Extensions sent by the initiator or responder allow them to pass key/value pairs relevant to the authentication during the authentication exchange. This provides for future extensibility and **MUST NOT** be used for application level data.
+Note that the order of these key/value pairs isn't fixed.
+
+Keys that begin with the US-ASCII string "mandatory-" refer to mandatory Authentication Security Extensions and the recipient **MUST** immediately abort the authentication if it doesn't support one of these extensions. All other keys refer to optional Authentication Security Extensions and the recipient **MUST** simply ignore any optional Authentication Security Extensions it doesn't support.
 
 # Requirements for the Application-Protocol Extension {#requirements-for-the-applicationprotocol-extension}
 
