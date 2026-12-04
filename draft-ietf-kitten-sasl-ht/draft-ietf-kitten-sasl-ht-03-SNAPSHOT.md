@@ -320,7 +320,7 @@ On TLS 1.2 or earlier the HT mechanism **MUST** be used over a TLS channel that 
 It is **RECOMMENDED** that implementations periodically require a full authentication using a strong SASL mechanism that does not use the SASL-HT token.
 
 A cryptographically secure random generator must generate the SASL-HT token.
-See {{RFC4086}} for more information about Randomness Requirements for Security. 
+See, for example, {{RFC4086}}.
 In addition, a comparison of the initiator's HMAC with the responder's calculated HMAC **SHOULD** be performed via constant-time comparison functions to protect against timing attacks.
 
 The tokens used with HT mechanisms **SHOULD** have a limited lifetime, e.g., based on usage count or time elapsed since issuance.
