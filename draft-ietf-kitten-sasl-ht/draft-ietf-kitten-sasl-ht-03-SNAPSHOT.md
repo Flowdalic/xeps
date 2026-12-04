@@ -182,10 +182,11 @@ The HT mechanism starts with the initiator-msg, which is sent by the initiator t
 The following lists the ABNF grammar for SASL-HT in general and initiator-msg in particular:
 
 ~~~
-initiator-msg                      = initiator-msg-bare NUL initiator-hashed-token
+initiator-msg                      = initiator-msg-bare initiator-hashed-token
 initiator-msg-bare                 = authcid
                                      NUL [ authzid ]
                                      NUL initiator-auth-security-extensions
+                                     NUL
 authcid                            = 1*255SAFE ;; MUST accept up to 255 octets
 authzid                            = 1*255SAFE ;; MUST accept up to 255 octets
 initiator-auth-security-extensions = key-value-pairs
@@ -251,8 +252,8 @@ The ABNF for responder-msg is:
 
 ~~~
 responder-msg                      = success-response / failure-response
-success-response                   = success-response-bare NUL responder-hashed-token
-success-response-bare              = %x00 responder-auth-security-extensions
+success-response                   = success-response-bare responder-hashed-token
+success-response-bare              = %x00 responder-auth-security-extensions NUL
 failure-response                   = %x01 failure-description
 responder-auth-security-extensions = key-value-pairs
 responder-hashed-token             = 1*OCTET
@@ -267,11 +268,13 @@ This is followed by another null octet and the octet string of the result of the
 responder-hashed-token := HMAC(token, responder-hmac-message)
 responder-hmac-message := "Responder"
                           || cb-data
+                          || initiator-msg-bare
                           || success-response-bare
 ~~~
 
 Similar to the initiator's message, the responder can use responder-auth-security-extensions to add Authentication Security Extensions (see [Section 5](#authentication-security-extensions)).
 Because these values are incorporated into the responder-hmac-message prior to calculating the HMAC, the initiating entity can mutually authenticate the responder while simultaneously verifying the integrity of the provided Authentication Security Extensions.
+Incorporating the initiator-msg-bare and success-response-bare into the HMAC allows the initiator to validate the whole session transcript as seen by the responder.
 
 The initiating entity **MUST** verify the responder-msg using the responder-hashed-token to achieve mutual authentication.
 
