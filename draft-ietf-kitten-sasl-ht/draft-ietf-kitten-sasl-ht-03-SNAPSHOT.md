@@ -1,7 +1,7 @@
 ---
 title: "The Hashed Token SASL Mechanism"
 docName: "draft-ietf-kitten-sasl-ht-03-SNAPSHOT"
-date: 2026-06-22
+date: 2026-12-22
 
 ipr: trust200902
 area: Security
@@ -30,7 +30,6 @@ author:
 normative:
   RFC2104:
   RFC3629:
-  RFC4086:
   RFC4422:
   RFC5056:
   RFC5234:
@@ -55,6 +54,7 @@ normative:
     target: https://www.iana.org/assignments/channel-binding-types/channel-binding-types.xhtml
 
 informative:
+  RFC4086:
   RFC5802:
   RFC8126:
   XEP-0397:
@@ -81,7 +81,7 @@ informative:
 This document specifies the family of Hashed Token SASL mechanisms, which enable a proof-of-possession-based authentication scheme and are meant to quickly re-authenticate a previous session.
 The Hashed Token SASL mechanism's authentication sequence consists of only one round-trip.
 The usage of short-lived, exclusively ephemeral hashed tokens is achieving the single round-trip property.
-The SASL mechanism specified herein further provides hash agility, mutual authentication, support for channel binding, and the capability to exchange authenticated key/value pairs.
+The SASL mechanism specified herein further provides hash agility, mutual authentication, support for channel binding, and the capability to exchange authenticated, authentication-related key/value pairs.
 
 --- middle
 
@@ -90,9 +90,10 @@ The SASL mechanism specified herein further provides hash agility, mutual authen
 This specification describes the family of Hashed Token (HT) Simple Authentication and Security Layer (SASL) {{RFC4422}} mechanisms, which enable a proof-of-possession-based authentication scheme.
 The HT mechanism is designed to be used with short-lived, exclusively ephemeral tokens, called SASL-HT tokens, and allow for quick, one round-trip re-authentication of a previous session.
 
-Further properties of the HT mechanism are 1) hash agility, 2) mutual authentication, 3) support for channel binding, and 4) the optional exchange of authenticated key/value pairs.
+Further properties of the HT mechanism are 1) hash agility, 2) mutual authentication, 3) support for channel binding, and 4) the optional exchange of authenticated, authentication-related key/value pairs (Authentication Security Extensions).
 
-The ability to include arbitrary key/value pairs allows the initiator and responder to negotiate session parameters or exchange context-specific data concurrently with the authentication exchange, with cryptographic guarantees regarding their integrity and authenticity.
+The Authentication Security Extensions allow the initiator and responder to exchange key/value pairs that are relevant to the security of the authentication exchange itself, with cryptographic guarantees regarding their integrity and authenticity (see [Section 5](#authentication-security-extensions)).
+They are not meant to carry application-level data.
 An example use case for these key/value pairs is transmitting a downgrade protection hash of the initially offered SASL mechanisms and channel-binding types (see {{XEP-0474}}).
 
 Clients should request SASL-HT tokens from the server after being authenticated using a "strong" SASL mechanism like SCRAM {{RFC5802}}.
@@ -127,7 +128,7 @@ Because this mechanism transports information that an attacker should not contro
 
 Also, the application-protocol-specific extension that requests a new SASL-HT token **SHOULD** only be used over similarly protected channels.
 
-The family of HT mechanisms is applicable for proxy authentication by carrying an authorization identity string (authzid, see{{RFC4422}}).
+The family of HT mechanisms is applicable for proxy authentication by carrying an authorization identity string (authzid, see {{RFC4422}}).
 
 # The HT Family of Mechanisms
 
@@ -163,40 +164,70 @@ The following table lists some examples of HT SASL mechanisms registered by this
 Mechanism Name       | HT Hash Algorithm   | Channel-binding unique prefix
 ---------------------|---------------------|------------------------------
 HT2-SHA-512-ENDP     | SHA-512             | tls-server-end-point
-HT2-SHA-512-UNIQ     | SHA-512             | tls-unique
+HT2-SHA-512-EXPR     | SHA-512             | tls-exporter
 HT2-SHA3-512-ENDP    | SHA3-512            | tls-server-end-point
+HT2-SHA3-512-EXPR    | SHA3-512            | tls-exporter
 HT2-SHA-256-UNIQ     | SHA-256             | tls-unique
 HT2-SHA-256-NONE     | SHA-256             | N/A
 {: title="Examples of HT SASL mechanisms" }
 
+## Channel Binding Considerations {#channel-binding-considerations}
+
+Not every channel binding type is applicable to every TLS version.
+The following table summarizes the applicability of the cb-types defined by this document.
+
+cb-type | TLS 1.2 and earlier                               | TLS 1.3
+--------|---------------------------------------------------|---------------------
+ENDP    | Applicable                                        | Applicable
+UNIQ    | Applicable                                        | **MUST NOT** be used
+EXPR    | Applicable if {{RFC7627}} was negotiated          | Applicable, **RECOMMENDED**
+NONE    | No channel binding                                | No channel binding
+{: title="Applicability of cb-types to TLS versions" }
+
+The tls-unique channel binding type is not defined for TLS 1.3 {{RFC9266}}.
+Hence, mechanisms with the cb-type 'UNIQ' **MUST NOT** be used over TLS 1.3 connections.
+
+When the initiator-msg is sent as TLS 1.3 0-RTT early data (see [Section 3.1](#initiator-first-message)), the TLS handshake has not been completed yet.
+As the exporter secret is only available after the handshake {{RFC8446}}, cb-type 'EXPR' cannot be used in this case.
+
+The channel binding of an HT authentication exchange binds the exchange to the TLS connection over which it is performed.
+It is independent of whether, and which, channel binding was used in the authentication exchange during which the SASL-HT token was obtained.
+For example, a SASL-HT token obtained after a SCRAM authentication without channel binding can be used with a channel-binding HT mechanism, like HT2-SHA-256-EXPR, and vice versa.
+The security of the connection over which a SASL-HT token is requested is evaluated by the responder when it issues the token.
+To prevent an attacker from downgrading a later HT authentication exchange to a weaker cb-type, or to no channel binding at all, the token can be pinned to a specific HT mechanism (see [Section 6](#requirements-for-the-applicationprotocol-extension)).
+
+The cb-type is part of the HT mechanism name, instead of using a generic "-PLUS" suffix as, e.g., SCRAM {{RFC5802}} does.
+This allows the SASL-HT token to be pinned to a precise mechanism, including the channel binding type, and avoids the need for a separate negotiation of the channel binding type.
+Support for a channel binding type not listed above can be added by a document that defines a new cb-type suffix and registers the corresponding HT2-* mechanisms following the procedure in the IANA considerations.
+
 # The HT Authentication Exchange
 
 The mechanism consists of a simple exchange of precisely two messages between the initiator and responder.
-Both messages allow the inclusion of arbitrary key/value pairs.
+Both messages allow the inclusion of Authentication Security Extensions (see [Section 5](#authentication-security-extensions)).
 
 The following syntax specifications use the Augmented Backus-Naur form (ABNF) notation as specified in {{RFC5234}}.
 
-## Initiator First Message
+## Initiator First Message {#initiator-first-message}
 
 The HT mechanism starts with the initiator-msg, which is sent by the initiator to the responder.
 The following lists the ABNF grammar for SASL-HT in general and initiator-msg in particular:
 
 ~~~
-initiator-msg                      = initiator-msg-bare initiator-hashed-token
-initiator-msg-bare                 = authcid
-                                     NUL [ authzid ]
-                                     NUL initiator-auth-security-extensions
-                                     NUL
-authcid                            = 1*255SAFE ;; MUST accept up to 255 octets
-authzid                            = 1*255SAFE ;; MUST accept up to 255 octets
+initiator-msg          = initiator-msg-bare initiator-hashed-token
+initiator-msg-bare     = authcid
+                         NUL [ authzid ]
+                         NUL initiator-auth-security-extensions
+                         NUL
+authcid                = 1*255SAFE ;; MUST accept up to 255 octets
+authzid                = 1*255SAFE ;; MUST accept up to 255 octets
+initiator-hashed-token = 1*OCTET
 initiator-auth-security-extensions = key-value-pairs
-initiator-hashed-token             = 1*OCTET
 
 key-value-pairs = [ key-value-pair *( "," key-value-pair ) ]
 key-value-pair  = 1*key-value-char "=" 1*key-value-char
 key-value-char  = ALPHA / DIGIT / "/" / "+" / "-" / "_"
 
-NUL    = %0x00 ;; The null octet
+NUL    = %x00 ;; The null octet
 SAFE   = UTF1 / UTF2 / UTF3 / UTF4
          ;; any UTF-8 encoded Unicode character except NUL
 
@@ -209,13 +240,13 @@ UTF4   = %xF0 %x90-BF 2(UTF0) / %xF1-F3 3(UTF0) /
 UTF0   = %x80-BF
 ~~~
 
-The initiator's first message starts with the authentication identity (authcid, see{{RFC4422}}) as UTF-8 {{RFC3629}} encoded string and its terminating null octet followed by an optional authorization identity string (authzid, see{{RFC4422}}) terminated by a null octet.
+The initiator's first message starts with the authentication identity (authcid, see {{RFC4422}}) as UTF-8 {{RFC3629}} encoded string and its terminating null octet followed by an optional authorization identity string (authzid, see {{RFC4422}}) terminated by a null octet.
 This, in turn, is followed by an optional set of Initiator Authentication Security Extensions (see [Section 5](#authentication-security-extensions)) encoded as comma-separated key/value pairs (initiator-auth-security-extensions) followed by another null octet and the initiator-hashed-token.
 If no authzid is used, the authzid field remains empty, resulting in two consecutive null octets between the authcid and the initiator-auth-security-extensions.
 
 The Initiator Authentication Security Extensions allow the initiator to pass key/value pairs relevant to the authentication to the responder during the initial exchange. This **MUST NOT** be used for application level data.
-Because these key/value pairs are appended to the initiator-hmac-message before the HMAC calculation, their integrity and authenticity are guaranteed by the resulting initiator-hashed-token.
-If no extra values are being sent, the initiator-auth-security-extensions field remains empty, resulting in two consecutive null octets between the authzid and the initiator-hashed-token. If also no authzid is used, this results in three null octets between the authcid and the initiator-hashed-token.
+Because the complete initiator-msg-bare, i.e., the authcid, the authzid and the Initiator Authentication Security Extensions, is part of the initiator-hmac-message, their integrity and authenticity are guaranteed by the resulting initiator-hashed-token.
+If no Initiator Authentication Security Extensions are being sent, the initiator-auth-security-extensions field remains empty, resulting in two consecutive null octets between the authzid and the initiator-hashed-token. If also no authzid is used, this results in three null octets between the authcid and the initiator-hashed-token.
 
 The value of the initiator-hashed-token is defined as follows:
 
@@ -242,7 +273,17 @@ The responder **MUST** abort the SASL authentication if the early data contains 
 
 Upon receiving the initiator-msg the responder calculates the value of initiator-hashed-token and compares it with the received value found in the initiator-msg. If both values are not equal, then authentication **MUST** fail immediately.
 
-If both values are equal, it then checks the authzid provided. If it is either empty or the used HT-token is allowed to be used together with this authzid, the initiator has been successfully authenticated. Otherwise the authentication **MUST** fail.
+If both values are equal, the responder then checks the authzid.
+If an authzid is provided, the responder **MUST** verify that the authcid is authorized to act as this authzid and that the SASL-HT token is permitted to be used for this authzid.
+If either check fails, the authentication **MUST** fail.
+If no authzid is provided, the authorization identity is derived from the authcid as described in {{RFC4422}}, independently of the authorization identity that was in effect during the authentication in which the SASL-HT token was obtained.
+
+> Supporting an authzid allows, for example, an entity that previously performed a strong authentication, potentially including a second factor, to quickly re-authenticate and act as a different authorization identity without repeating the second factor.
+
+Finally, the responder processes the Initiator Authentication Security Extensions as described in [Section 5](#authentication-security-extensions).
+If they contain a mandatory Authentication Security Extension that the responder does not support, the responder **MUST** fail the authentication with the failure-description "unknown-mandatory-ASE".
+
+If all checks succeed, the initiator has been successfully authenticated.
 
 ## Final Responder Message
 
@@ -251,17 +292,17 @@ After the responder authenticated the initiator, the responder continues the SAS
 The ABNF for responder-msg is:
 
 ~~~
-responder-msg                      = success-response / failure-response
-success-response                   = success-response-bare responder-hashed-token
-success-response-bare              = %x00 responder-auth-security-extensions NUL
-failure-response                   = %x01 failure-description
+responder-msg         = success-response / failure-response
+success-response      = success-response-bare responder-hashed-token
+success-response-bare = NUL responder-auth-security-extensions NUL
+failure-response      = %x01 failure-description
 responder-auth-security-extensions = key-value-pairs
 responder-hashed-token             = 1*OCTET
 ~~~
 
 ### Success Response
 
-A success response starts with an octet whose value is set to zero (null), followed by an optional set of Responder Authentication Security Extensions encoded as comma-separated key/value pairs (responder-auth-security-extensions) followed by another null octet and the initiator-hashed-token.
+A success response starts with an octet whose value is set to zero (null), followed by an optional set of Responder Authentication Security Extensions encoded as comma-separated key/value pairs (responder-auth-security-extensions).
 This is followed by another null octet and the octet string of the result of the HMAC function (responder-hashed-token).
 
 ~~~
@@ -277,6 +318,8 @@ Because these values are incorporated into the responder-hmac-message prior to c
 Incorporating the initiator-msg-bare and success-response-bare into the HMAC allows the initiator to validate the whole session transcript as seen by the responder.
 
 The initiating entity **MUST** verify the responder-msg using the responder-hashed-token to achieve mutual authentication.
+If this verification fails, the initiator **MUST** consider the authentication as failed.
+If the verification succeeds, but the Responder Authentication Security Extensions contain a mandatory Authentication Security Extension that the initiator does not support, the initiator **MUST** abort the authentication exchange (see [Section 5](#authentication-security-extensions)).
 
 ### Failure Response
 
@@ -298,7 +341,7 @@ The responder may substitute the actual failure cause with "other-error" to prev
 
 This section describes compliance with SASL mechanism requirements specified in Section 5 of {{RFC4422}}.
 
-1.   "HT2-SHA-256-ENDP", "HT2-SHA-256-UNIQ", "HT2-SHA3-512-ENDP", "HT2-SHA3-512-UNIQ", ….
+1.   "HT2-SHA-256-ENDP", "HT2-SHA-256-EXPR", "HT2-SHA3-512-ENDP", "HT2-SHA3-512-EXPR", ….
 2.   Definition of server-challenges and client-responses:
      a)  HT is a client-first mechanism.
      b)  HT does send additional data with success (the responder-msg).
@@ -308,8 +351,11 @@ This section describes compliance with SASL mechanism requirements specified in 
 
 # Authentication Security Extensions {#authentication-security-extensions}
 
-Authentication Security Extensions sent by the initiator or responder allow them to pass key/value pairs relevant to the authentication during the authentication exchange. This provides for future extensibility and **MUST NOT** be used for application level data.
+Authentication Security Extensions (ASEs) sent by the initiator or responder allow them to pass key/value pairs relevant to the authentication during the authentication exchange. This provides for future extensibility and **MUST NOT** be used for application level data.
 Note that the order of these key/value pairs isn't fixed.
+Keys are compared as case-sensitive US-ASCII strings.
+A key **MUST NOT** appear more than once in a message.
+If a recipient receives a message with a repeated key, it **MUST** fail the authentication.
 
 Keys that begin with the US-ASCII string "mandatory-" refer to mandatory Authentication Security Extensions and the recipient **MUST** immediately abort the authentication if it doesn't support one of these extensions. All other keys refer to optional Authentication Security Extensions and the recipient **MUST** simply ignore any optional Authentication Security Extensions it doesn't support.
 
@@ -324,19 +370,34 @@ This requirement allows pinning the token to a SASL mechanism, which increases t
 
 It is **RECOMMENDED** that the protocol defines a way for a client to request rotation or revocation of a token.
 
+The application-protocol-specific extension **MUST** specify which HT mechanisms, including their cb-type, are mandatory to implement for that application protocol.
+This document does not mandate a specific HT mechanism, because the deployment constraints differ between application protocols, for example, when TLS is terminated by a separate entity, which makes some channel binding types unavailable.
+The application-protocol-specific extension **SHOULD** make an HT mechanism with channel binding mandatory to implement, preferably one with the cb-type 'EXPR' (see [Section 2.1](#channel-binding-considerations)).
+
+A responder **SHOULD** only advertise HT mechanisms whose channel binding type is available on the current connection.
+For example, mechanisms with the cb-type 'UNIQ' are not advertised on TLS 1.3 connections, and mechanisms with the cb-type 'EXPR' are not advertised if the responder cannot obtain the tls-exporter channel binding data.
+Since the number of HT mechanisms can be large, application protocols with limits on the length of the mechanism list **MAY** define that only a subset of the supported HT mechanisms is advertised.
+If the SASL-HT token was pinned to a mechanism, then the initiator already knows which mechanism it needs to use.
+
 # Security Considerations {#security-considerations}
 
 On TLS 1.2 or earlier the HT mechanism **MUST** be used over a TLS channel that has the session hash extension {{RFC7627}} negotiated.
 
 It is **RECOMMENDED** that implementations periodically require a full authentication using a strong SASL mechanism that does not use the SASL-HT token.
 
-A cryptographically secure random generator must generate the SASL-HT token.
+A cryptographically secure random generator **MUST** generate the SASL-HT token.
 See, for example, {{RFC4086}}.
 In addition, a comparison of the initiator's HMAC with the responder's calculated HMAC **SHOULD** be performed via constant-time comparison functions to protect against timing attacks.
 
 The tokens used with HT mechanisms **SHOULD** have a limited lifetime, e.g., based on usage count or time elapsed since issuance.
 
 Due to the additional security properties afforded by channel binding, it is **RECOMMENDED** that clients use HT mechanisms with channel binding whenever possible.
+
+The channel binding types provide different security properties.
+The tls-exporter channel binding type (cb-type 'EXPR') binds the authentication exchange to the specific TLS connection and **SHOULD** be preferred whenever it is available.
+The tls-server-end-point channel binding type (cb-type 'ENDP') only binds the authentication exchange to the server's certificate.
+It therefore does not protect against an attacker that is in possession of the server certificate's private key.
+However, it remains useful in deployments where the tls-exporter channel binding type is unavailable, for example, because TLS is terminated by a separate entity.
 
 # IANA Considerations
 
