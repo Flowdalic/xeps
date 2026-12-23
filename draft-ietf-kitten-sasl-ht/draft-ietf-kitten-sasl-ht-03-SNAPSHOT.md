@@ -216,12 +216,12 @@ The following lists the ABNF grammar for SASL-HT in general and initiator-msg in
 initiator-msg          = initiator-msg-bare initiator-hashed-token
 initiator-msg-bare     = authcid
                          NUL [ authzid ]
-                         NUL initiator-auth-security-extensions
+                         NUL initiator-ase
                          NUL
 authcid                = 1*255SAFE ;; MUST accept up to 255 octets
 authzid                = 1*255SAFE ;; MUST accept up to 255 octets
+initiator-ase          = key-value-pairs
 initiator-hashed-token = 1*OCTET
-initiator-auth-security-extensions = key-value-pairs
 
 key-value-pairs = [ key-value-pair *( "," key-value-pair ) ]
 key-value-pair  = 1*key-value-char "=" 1*key-value-char
@@ -241,12 +241,12 @@ UTF0   = %x80-BF
 ~~~
 
 The initiator's first message starts with the authentication identity (authcid, see {{RFC4422}}) as UTF-8 {{RFC3629}} encoded string and its terminating null octet followed by an optional authorization identity string (authzid, see {{RFC4422}}) terminated by a null octet.
-This, in turn, is followed by an optional set of Initiator Authentication Security Extensions (see [Section 5](#authentication-security-extensions)) encoded as comma-separated key/value pairs (initiator-auth-security-extensions) followed by another null octet and the initiator-hashed-token.
-If no authzid is used, the authzid field remains empty, resulting in two consecutive null octets between the authcid and the initiator-auth-security-extensions.
+This, in turn, is followed by an optional set of Initiator Authentication Security Extensions (see [Section 5](#authentication-security-extensions)) encoded as comma-separated key/value pairs (initiator-ase) followed by another null octet and the initiator-hashed-token.
+If no authzid is used, the authzid field remains empty, resulting in two consecutive null octets between the authcid and the initiator-ase.
 
 The Initiator Authentication Security Extensions allow the initiator to pass key/value pairs relevant to the authentication to the responder during the initial exchange. This **MUST NOT** be used for application level data.
 Because the complete initiator-msg-bare, i.e., the authcid, the authzid and the Initiator Authentication Security Extensions, is part of the initiator-hmac-message, their integrity and authenticity are guaranteed by the resulting initiator-hashed-token.
-If no Initiator Authentication Security Extensions are being sent, the initiator-auth-security-extensions field remains empty, resulting in two consecutive null octets between the authzid and the initiator-hashed-token. If also no authzid is used, this results in three null octets between the authcid and the initiator-hashed-token.
+If no Initiator Authentication Security Extensions are being sent, the initiator-ase field remains empty, resulting in two consecutive null octets between the authzid and the initiator-hashed-token. If also no authzid is used, this results in three null octets between the authcid and the initiator-hashed-token.
 
 The value of the initiator-hashed-token is defined as follows:
 
@@ -281,7 +281,7 @@ If no authzid is provided, the authorization identity is derived from the authci
 > Supporting an authzid allows, for example, an entity that previously performed a strong authentication, potentially including a second factor, to quickly re-authenticate and act as a different authorization identity without repeating the second factor.
 
 Finally, the responder processes the Initiator Authentication Security Extensions as described in [Section 5](#authentication-security-extensions).
-If they contain a mandatory Authentication Security Extension that the responder does not support, the responder **MUST** fail the authentication with the failure-description "unknown-mandatory-ASE".
+If they contain a mandatory Authentication Security Extension that the responder does not support, the responder **MUST** fail the authentication with the failure-description "unknown-mandatory-ase".
 
 If all checks succeed, the initiator has been successfully authenticated.
 
@@ -292,17 +292,17 @@ After the responder authenticated the initiator, the responder continues the SAS
 The ABNF for responder-msg is:
 
 ~~~
-responder-msg         = success-response / failure-response
-success-response      = success-response-bare responder-hashed-token
-success-response-bare = NUL responder-auth-security-extensions NUL
-failure-response      = %x01 failure-description
-responder-auth-security-extensions = key-value-pairs
-responder-hashed-token             = 1*OCTET
+responder-msg          = success-response / failure-response
+success-response       = success-response-bare responder-hashed-token
+success-response-bare  = NUL responder-ase NUL
+failure-response       = %x01 failure-description
+responder-ase          = key-value-pairs
+responder-hashed-token = 1*OCTET
 ~~~
 
 ### Success Response
 
-A success response starts with an octet whose value is set to zero (null), followed by an optional set of Responder Authentication Security Extensions encoded as comma-separated key/value pairs (responder-auth-security-extensions).
+A success response starts with an octet whose value is set to zero (null), followed by an optional set of Responder Authentication Security Extensions encoded as comma-separated key/value pairs (responder-ase).
 This is followed by another null octet and the octet string of the result of the HMAC function (responder-hashed-token).
 
 ~~~
@@ -313,7 +313,7 @@ responder-hmac-message := "Responder"
                           || success-response-bare
 ~~~
 
-Similar to the initiator's message, the responder can use responder-auth-security-extensions to add Authentication Security Extensions (see [Section 5](#authentication-security-extensions)).
+Similar to the initiator's message, the responder can use responder-ase to add Authentication Security Extensions (see [Section 5](#authentication-security-extensions)).
 Because these values are incorporated into the responder-hmac-message prior to calculating the HMAC, the initiating entity can mutually authenticate the responder while simultaneously verifying the integrity of the provided Authentication Security Extensions.
 Incorporating the initiator-msg-bare and success-response-bare into the HMAC allows the initiator to validate the whole session transcript as seen by the responder.
 
@@ -328,7 +328,7 @@ A failure response starts with an octet whose value is set to one (0x01), follow
 ~~~
 failure-description     = "unknown-user" /
                           "invalid-token" /
-                          "unknown-mandatory-ASE" /
+                          "unknown-mandatory-ase" /
                           "other-error" /
                           failure-description-ext
 failure-description-ext = 1*SAFE ;; additional custom failure reasons
