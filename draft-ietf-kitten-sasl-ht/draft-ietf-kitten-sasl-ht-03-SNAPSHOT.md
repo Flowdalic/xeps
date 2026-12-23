@@ -35,8 +35,7 @@ normative:
   RFC5234:
   RFC5929:
   RFC6920:
-  RFC7627:
-  RFC8446:
+  RFC9846:
   RFC9266:
   iana-hash-alg:
     title: "IANA Named Information Hash Algorithm Registry"
@@ -55,6 +54,7 @@ normative:
 
 informative:
   RFC4086:
+  RFC7627:
   RFC5802:
   RFC8126:
   XEP-0397:
@@ -124,7 +124,7 @@ You may want to look at {{RFC5802}} for that.
 
 ## Applicability
 
-Because this mechanism transports information that an attacker should not control, the HT mechanism **MUST** only be used over channels protected by Transport Layer Security (TLS, see {{RFC8446}}) or over similar integrity-protected and authenticated channels. The initiator **MUST** verify the channel authentication of the responder, the responder **MAY** verify the channel authentication of the initiator.
+Because this mechanism transports information that an attacker should not control, the HT mechanism **MUST** only be used over channels protected by Transport Layer Security (TLS, see {{RFC9846}}) or over similar integrity-protected and authenticated channels. The initiator **MUST** verify the channel authentication of the responder, the responder **MAY** verify the channel authentication of the initiator.
 
 Also, the application-protocol-specific extension that requests a new SASL-HT token **SHOULD** only be used over similarly protected channels.
 
@@ -180,7 +180,7 @@ cb-type | TLS 1.2 and earlier                               | TLS 1.3
 --------|---------------------------------------------------|---------------------
 ENDP    | Applicable                                        | Applicable
 UNIQ    | Applicable                                        | **MUST NOT** be used
-EXPR    | Applicable if {{RFC7627}} was negotiated          | Applicable, **RECOMMENDED**
+EXPR    | Applicable if Extended Main Secret was negotiated | Applicable, **RECOMMENDED**
 NONE    | No channel binding                                | No channel binding
 {: title="Applicability of cb-types to TLS versions" }
 
@@ -188,7 +188,8 @@ The tls-unique channel binding type is not defined for TLS 1.3 {{RFC9266}}.
 Hence, mechanisms with the cb-type 'UNIQ' **MUST NOT** be used over TLS 1.3 connections.
 
 When the initiator-msg is sent as TLS 1.3 0-RTT early data (see [Section 3.1](#initiator-first-message)), the TLS handshake has not been completed yet.
-As the exporter secret is only available after the handshake {{RFC8446}}, cb-type 'EXPR' cannot be used in this case.
+The tls-exporter channel binding type {{RFC9266}} uses the exporter_secret, which is only derived after the server's Finished message ({{Sections 7.1 and 7.5 of RFC9846}}).
+Therefore, cb-type 'EXPR' cannot be used in this case.
 
 The channel binding of an HT authentication exchange binds the exchange to the TLS connection over which it is performed.
 It is independent of whether, and which, channel binding was used in the authentication exchange during which the SASL-HT token was obtained.
@@ -259,7 +260,7 @@ initiator-hmac-message := "Initiator"
 
 HMAC() is the function defined in {{RFC2104}} with H being the selected HT hash algorithm, 'cb-data' represents the data provided by the selected channel binding type, 'initiator-msg-bare' the full initiator message without the hashed token as defined above, and 'token' are the UTF-8 encoded octets of the SASL-HT token string, which acts as a shared secret between initiator and responder.
 
-The initiator-msg **MAY** be included in TLS 1.3 0-RTT early data, as specified in {{RFC8446}}.
+The initiator-msg **MAY** be included in TLS 1.3 0-RTT early data, as specified in {{RFC9846}}.
 If this is the case, then the initiating entity **MUST NOT** contain any further application protocol payload in the early data besides the HT initiator-msg and potentially required framing of the SASL profile.
 The responder **MUST** abort the SASL authentication if the early data contains an additional application-protocol payload.
 
@@ -381,7 +382,7 @@ If the SASL-HT token was pinned to a mechanism, then the initiator already knows
 
 # Security Considerations {#security-considerations}
 
-On TLS 1.2 or earlier the HT mechanism **MUST** be used over a TLS channel that has the session hash extension {{RFC7627}} negotiated.
+On TLS 1.2 or earlier the HT mechanism **MUST** be used over a TLS channel that has the Extended Main Secret extension negotiated, which was originally specified as the "Extended Master Secret" extension in {{RFC7627}} and renamed in {{Appendix D of RFC9846}}.
 
 It is **RECOMMENDED** that implementations periodically require a full authentication using a strong SASL mechanism that does not use the SASL-HT token.
 
