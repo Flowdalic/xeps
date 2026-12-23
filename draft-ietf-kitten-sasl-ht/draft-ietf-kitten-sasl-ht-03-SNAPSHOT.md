@@ -90,11 +90,11 @@ The SASL mechanism specified herein further provides hash agility, mutual authen
 This specification describes the family of Hashed Token (HT) Simple Authentication and Security Layer (SASL) {{RFC4422}} mechanisms, which enable a proof-of-possession-based authentication scheme.
 The HT mechanism is designed to be used with short-lived, exclusively ephemeral tokens, called SASL-HT tokens, and allow for quick, one round-trip re-authentication of a previous session.
 
-Further properties of the HT mechanism are 1) hash agility, 2) mutual authentication, 3) support for channel binding, and 4) the optional exchange of authenticated, authentication-related key/value pairs (Authentication Security Extensions).
+Further properties of the HT mechanism are 1) hash agility, 2) mutual authentication, 3) support for channel binding, and 4) optional Authentication Security Extensions.
 
-The Authentication Security Extensions allow the initiator and responder to exchange key/value pairs that are relevant to the security of the authentication exchange itself, with cryptographic guarantees regarding their integrity and authenticity (see [Section 5](#authentication-security-extensions)).
+Authentication Security Extensions are key/value pairs, exchanged between initiator and responder, that relate to the security of the authentication exchange itself and are protected by the HMAC against tampering (see [Section 5](#authentication-security-extensions)).
 They are not meant to carry application-level data.
-An example use case for these key/value pairs is transmitting a downgrade protection hash of the initially offered SASL mechanisms and channel-binding types (see {{XEP-0474}}).
+An example use case is transmitting a downgrade protection hash of the initially offered SASL mechanisms and channel-binding types (see {{XEP-0474}}).
 
 Clients should request SASL-HT tokens from the server after being authenticated using a "strong" SASL mechanism like SCRAM {{RFC5802}}.
 Hence a typical sequence of actions using HT may look like the following:
