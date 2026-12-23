@@ -54,6 +54,7 @@ normative:
 
 informative:
   RFC4086:
+  RFC4648:
   RFC7627:
   RFC5802:
   RFC8126:
@@ -222,7 +223,7 @@ initiator-msg-bare     = authcid
 authcid                = 1*255SAFE ;; MUST accept up to 255 octets
 authzid                = 1*255SAFE ;; MUST accept up to 255 octets
 initiator-ase          = key-value-pairs
-initiator-hashed-token = 1*OCTET
+initiator-hashed-token = 1*OCTET ;; HT hash output length
 
 key-value-pairs = [ key-value-pair *( "," key-value-pair ) ]
 key-value-pair  = 1*key-value-char "=" 1*key-value-char
@@ -259,6 +260,12 @@ initiator-hmac-message := "Initiator"
 ~~~
 
 HMAC() is the function defined in {{RFC2104}} with H being the selected HT hash algorithm, 'cb-data' represents the data provided by the selected channel binding type, 'initiator-msg-bare' the full initiator message without the hashed token as defined above, and 'token' are the UTF-8 encoded octets of the SASL-HT token string, which acts as a shared secret between initiator and responder.
+
+Since neither the authcid, the authzid, nor the initiator-ase can contain a null octet, the initiator-msg-bare ends with the third null octet of the initiator-msg.
+The initiator-hashed-token consists of all remaining octets of the initiator-msg.
+As it is the output of the HMAC function, it may itself contain null octets.
+The initiator-hashed-token is exactly as long as the output of the selected HT hash algorithm.
+If the received initiator-hashed-token has a different length, the authentication **MUST** fail.
 
 The initiator-msg **MAY** be included in TLS 1.3 0-RTT early data, as specified in {{RFC9846}}.
 If this is the case, then the initiating entity **MUST NOT** contain any further application protocol payload in the early data besides the HT initiator-msg and potentially required framing of the SASL profile.
@@ -298,13 +305,17 @@ success-response       = success-response-bare responder-hashed-token
 success-response-bare  = NUL responder-ase NUL
 failure-response       = %x01 failure-description
 responder-ase          = key-value-pairs
-responder-hashed-token = 1*OCTET
+responder-hashed-token = 1*OCTET ;; HT hash output length
 ~~~
 
 ### Success Response
 
 A success response starts with an octet whose value is set to zero (null), followed by an optional set of Responder Authentication Security Extensions encoded as comma-separated key/value pairs (responder-ase).
 This is followed by another null octet and the octet string of the result of the HMAC function (responder-hashed-token).
+Since the responder-ase cannot contain a null octet, the success-response-bare ends with the second null octet of the success-response, and the responder-hashed-token consists of all remaining octets.
+As it is the output of the HMAC function, it may itself contain null octets.
+The responder-hashed-token is exactly as long as the output of the selected HT hash algorithm.
+If the received responder-hashed-token has a different length, the initiator **MUST** consider the authentication as failed.
 
 ~~~
 responder-hashed-token := HMAC(token, responder-hmac-message)
@@ -355,6 +366,9 @@ This section describes compliance with SASL mechanism requirements specified in 
 Authentication Security Extensions (ASEs) sent by the initiator or responder allow them to pass key/value pairs relevant to the authentication during the authentication exchange. This provides for future extensibility and **MUST NOT** be used for application level data.
 Note that the order of these key/value pairs isn't fixed.
 Keys are compared as case-sensitive US-ASCII strings.
+Neither keys nor values can contain the "=" character, which only separates the key from the value.
+Hence, padded base64 is not supported.
+Authentication Security Extensions that carry base64-encoded data have to use base64 without padding ({{Section 3.2 of RFC4648}}).
 A key **MUST NOT** appear more than once in a message.
 If a recipient receives a message with a repeated key, it **MUST** fail the authentication.
 
