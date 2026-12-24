@@ -95,7 +95,7 @@ The HT mechanism is designed to be used with short-lived, exclusively ephemeral 
 
 Further properties of the HT mechanism are 1) hash agility, 2) mutual authentication, 3) support for channel binding, and 4) optional Authentication Security Extensions.
 
-Authentication Security Extensions are key/value pairs, exchanged between initiator and responder, that relate to the security of the authentication exchange itself and are protected by the HMAC against tampering (see [Section 5](#authentication-security-extensions)).
+Authentication Security Extensions are key/value pairs, exchanged between initiator and responder, that relate to the security of the authentication exchange itself and are protected by the HMAC against tampering (see [](#authentication-security-extensions)).
 They are not meant to carry application-level data.
 An example use case is transmitting a downgrade protection hash of the initially offered SASL mechanisms and channel-binding types (see {{XEP-0474}}).
 
@@ -115,7 +115,7 @@ F) Service revokes the successfully used SASL-HT token
 ~~~
 {: figure name="Example sequence using the Hashed Token (HT) SASL mechanism" }
 
-The HT mechanism requires an accompanying, application-protocol-specific extension, which allows clients to request a new SASL-HT token (see [Section 6](#requirements-for-the-applicationprotocol-extension)).
+The HT mechanism requires an accompanying, application-protocol-specific extension, which allows clients to request a new SASL-HT token (see [](#requirements-for-the-applicationprotocol-extension)).
 Examples of such an application-protocol-specific extension based on HT are {{XEP-0397}} and {{XEP-0484}}.
 
 Since the SASL-HT token is not salted, and only one hash iteration is used, the HT mechanism is not suitable to protect long-lived shared secrets (e.g., "passwords").
@@ -128,7 +128,7 @@ You may want to look at {{RFC5802}} for that.
 ## Applicability
 
 Because this mechanism transports information that an attacker should not control, the HT mechanism **MUST** only be used over channels protected by Transport Layer Security (TLS, see {{RFC9846}}) or over similar integrity-protected and authenticated channels. The initiator **MUST** verify the channel authentication of the responder, the responder **MAY** verify the channel authentication of the initiator.
-When the initiator-msg is sent as early data (TLS 1.3 0-RTT data or QUIC 0-RTT data, see [Section 3.1.1](#use-of-tls-13-early-data)), the responder is authenticated by its knowledge of the TLS pre-shared key instead.
+When the initiator-msg is sent as early data (TLS 1.3 0-RTT data or QUIC 0-RTT data, see [](#use-of-tls-13-early-data)), the responder is authenticated by its knowledge of the TLS pre-shared key instead.
 
 Also, the application-protocol-specific extension that requests a new SASL-HT token **SHOULD** only be used over similarly protected channels.
 
@@ -197,7 +197,7 @@ Examples are a TLS 1.3 handshake that uses a pre-shared key from an earlier conn
 Mechanisms with the cb-type 'ENDP' **MUST NOT** be used on connections on which the server did not send a Certificate message.
 As TLS 1.3 0-RTT early data requires a pre-shared key, this includes every connection that carries early data.
 
-When the initiator-msg is sent as TLS 1.3 0-RTT early data (see [Section 3.1.1](#use-of-tls-13-early-data)), the TLS handshake has not been completed yet.
+When the initiator-msg is sent as TLS 1.3 0-RTT early data (see [](#use-of-tls-13-early-data)), the TLS handshake has not been completed yet.
 The tls-exporter channel binding type {{RFC9266}} uses the exporter_secret, which is only derived after the server's Finished message ({{Sections 7.1 and 7.5 of RFC9846}}).
 Therefore, cb-type 'EXPR' cannot be used in this case.
 
@@ -210,7 +210,7 @@ The channel binding of an HT authentication exchange binds the exchange to the T
 It is independent of whether, and which, channel binding was used in the authentication exchange during which the SASL-HT token was obtained.
 For example, a SASL-HT token obtained after a SCRAM authentication without channel binding can be used with a channel-binding HT mechanism, like HT2-SHA-256-EXPR, and vice versa.
 The security of the connection over which a SASL-HT token is requested is evaluated by the responder when it issues the token.
-To prevent an attacker from downgrading a later HT authentication exchange to a weaker cb-type, or to no channel binding at all, the token can be pinned to a specific HT mechanism (see [Section 6](#requirements-for-the-applicationprotocol-extension)).
+To prevent an attacker from downgrading a later HT authentication exchange to a weaker cb-type, or to no channel binding at all, the token can be pinned to a specific HT mechanism (see [](#requirements-for-the-applicationprotocol-extension)).
 
 The cb-type is part of the HT mechanism name, instead of using a generic "-PLUS" suffix as, e.g., SCRAM {{RFC5802}} does.
 This allows the SASL-HT token to be pinned to a precise mechanism, including the channel binding type, and avoids the need for a separate negotiation of the channel binding type.
@@ -219,7 +219,7 @@ Support for a channel binding type not listed above can be added by a document t
 # The HT Authentication Exchange
 
 The mechanism consists of a simple exchange of precisely two messages between the initiator and responder.
-Both messages allow the inclusion of Authentication Security Extensions (see [Section 5](#authentication-security-extensions)).
+Both messages allow the inclusion of Authentication Security Extensions (see [](#authentication-security-extensions)).
 
 The following syntax specifications use the Augmented Backus-Naur form (ABNF) notation as specified in {{RFC5234}}.
 
@@ -257,7 +257,7 @@ UTF0   = %x80-BF
 ~~~
 
 The initiator's first message starts with the authentication identity (authcid, see {{RFC4422}}) as UTF-8 {{RFC3629}} encoded string and its terminating null octet followed by an optional authorization identity string (authzid, see {{RFC4422}}) terminated by a null octet.
-This, in turn, is followed by an optional set of Initiator Authentication Security Extensions (see [Section 5](#authentication-security-extensions)) encoded as comma-separated key/value pairs (initiator-ase) followed by another null octet and the initiator-hashed-token.
+This, in turn, is followed by an optional set of Initiator Authentication Security Extensions (see [](#authentication-security-extensions)) encoded as comma-separated key/value pairs (initiator-ase) followed by another null octet and the initiator-hashed-token.
 If no authzid is used, the authzid field remains empty, resulting in two consecutive null octets between the authcid and the initiator-ase.
 
 The Initiator Authentication Security Extensions allow the initiator to pass key/value pairs relevant to the authentication to the responder during the initial exchange. This **MUST NOT** be used for application level data.
@@ -285,14 +285,14 @@ If the received initiator-hashed-token has a different length, the authenticatio
 
 In this document, early data refers to TLS 1.3 0-RTT early data {{RFC9846}} and to application data that is sent in QUIC 0-RTT packets ({{Section 4.6 of RFC9001}}).
 
-The initiator **MAY** send the initiator-msg as early data if the application-protocol-specific extension defines a profile for this use (see [Section 6](#requirements-for-the-applicationprotocol-extension)).
+The initiator **MAY** send the initiator-msg as early data if the application-protocol-specific extension defines a profile for this use (see [](#requirements-for-the-applicationprotocol-extension)).
 Otherwise, the initiator **MUST NOT** send the initiator-msg as early data.
 {{Appendix F.5 of RFC9846}} and {{Section 9.2 of RFC9001}} require such a profile for every use of early data by an application protocol.
 
 When the initiator sends the initiator-msg as early data, it has not yet received any TLS handshake message from the responder.
-Of the cb-types defined in this document, only 'NONE' can be used in this case (see [Section 2.1](#channel-binding-considerations)).
+Of the cb-types defined in this document, only 'NONE' can be used in this case (see [](#channel-binding-considerations)).
 The responder is authenticated only by its knowledge of the TLS pre-shared key (PSK), not by a certificate ({{Section 2.3 of RFC9846}}).
-Therefore, the initiator **MUST** only send the initiator-msg as early data under a PSK that it obtained on a TLS connection on which it verified the authentication of the responder as required in [Section 1.2](#applicability), or under an external PSK that was provisioned for the responder.
+Therefore, the initiator **MUST** only send the initiator-msg as early data under a PSK that it obtained on a TLS connection on which it verified the authentication of the responder as required in [](#applicability), or under an external PSK that was provisioned for the responder.
 
 Early data can be replayed ({{Section 2.3 of RFC9846}}).
 An attacker who does not know the PSK can replay early data, but cannot complete the TLS handshake.
@@ -320,7 +320,7 @@ If no authzid is provided, the authorization identity is derived from the authci
 
 > Supporting an authzid allows, for example, an entity that previously performed a strong authentication, potentially including a second factor, to quickly re-authenticate and act as a different authorization identity without repeating the second factor.
 
-Finally, the responder processes the Initiator Authentication Security Extensions as described in [Section 5](#authentication-security-extensions).
+Finally, the responder processes the Initiator Authentication Security Extensions as described in [](#authentication-security-extensions).
 If they contain a mandatory Authentication Security Extension that the responder does not support, the responder **MUST** fail the authentication with the failure-description "unknown-mandatory-ase".
 
 If all checks succeed, the initiator has been successfully authenticated.
@@ -357,13 +357,13 @@ responder-hmac-message := "Responder"
                           || success-response-bare
 ~~~
 
-Similar to the initiator's message, the responder can use responder-ase to add Authentication Security Extensions (see [Section 5](#authentication-security-extensions)).
+Similar to the initiator's message, the responder can use responder-ase to add Authentication Security Extensions (see [](#authentication-security-extensions)).
 Because these values are incorporated into the responder-hmac-message prior to calculating the HMAC, the initiating entity can mutually authenticate the responder while simultaneously verifying the integrity of the provided Authentication Security Extensions.
 Incorporating the initiator-msg-bare and success-response-bare into the HMAC allows the initiator to validate the whole session transcript as seen by the responder.
 
 The initiating entity **MUST** verify the responder-msg using the responder-hashed-token to achieve mutual authentication.
 If this verification fails, the initiator **MUST** consider the authentication as failed.
-If the verification succeeds, but the Responder Authentication Security Extensions contain a mandatory Authentication Security Extension that the initiator does not support, the initiator **MUST** abort the authentication exchange (see [Section 5](#authentication-security-extensions)).
+If the verification succeeds, but the Responder Authentication Security Extensions contain a mandatory Authentication Security Extension that the initiator does not support, the initiator **MUST** abort the authentication exchange (see [](#authentication-security-extensions)).
 
 ### Failure Response
 
@@ -419,17 +419,17 @@ It is **RECOMMENDED** that the protocol defines a way for a client to request ro
 
 The application-protocol-specific extension **MUST** specify which HT mechanisms, including their cb-type, are mandatory to implement for that application protocol.
 This document does not mandate a specific HT mechanism, because the deployment constraints differ between application protocols, for example, when TLS is terminated by a separate entity, which makes some channel binding types unavailable.
-The application-protocol-specific extension **SHOULD** make an HT mechanism with channel binding mandatory to implement, preferably one with the cb-type 'EXPR' (see [Section 2.1](#channel-binding-considerations)).
+The application-protocol-specific extension **SHOULD** make an HT mechanism with channel binding mandatory to implement, preferably one with the cb-type 'EXPR' (see [](#channel-binding-considerations)).
 
 A responder **SHOULD** only advertise HT mechanisms whose channel binding type is available on the current connection.
 For example, mechanisms with the cb-type 'UNIQ' are not advertised on TLS 1.3 connections, mechanisms with the cb-type 'ENDP' are not advertised on resumed connections, and mechanisms with the cb-type 'EXPR' are not advertised if the responder cannot obtain the tls-exporter channel binding data.
 Since the number of HT mechanisms can be large, application protocols with limits on the length of the mechanism list **MAY** define that only a subset of the supported HT mechanisms is advertised.
 If the SASL-HT token was pinned to a mechanism, then the initiator already knows which mechanism it needs to use.
 
-An application-protocol-specific extension that allows the initiator-msg to be sent as early data (see [Section 3.1.1](#use-of-tls-13-early-data)) **MUST** specify the following.
+An application-protocol-specific extension that allows the initiator-msg to be sent as early data (see [](#use-of-tls-13-early-data)) **MUST** specify the following.
 
 1. How the initiator learns, before it sends early data, that the responder accepts an initiator-msg in early data and which HT mechanisms the responder supports. As only mechanisms with the cb-type 'NONE' can be used in early data, both sides need to implement at least one of them.
-2. Which data, besides the initiator-msg and the framing of the SASL profile, the initiator may send as early data. Such data is not protected by the initiator-hashed-token (see [Section 7](#security-considerations)).
+2. Which data, besides the initiator-msg and the framing of the SASL profile, the initiator may send as early data. Such data is not protected by the initiator-hashed-token (see [](#security-considerations)).
 3. How the responder prevents replays of the early data from having unwanted effects on the application protocol, including replays that reach different server instances ({{Appendix F.5 of RFC9846}}). Examples are deferring such effects until the TLS handshake has completed ({{Section 3 of RFC8470}}) and an Authentication Security Extension that allows the responder to detect a repeated initiator-msg.
 4. How the responder learns that the TLS handshake has completed if TLS is terminated by a separate entity.
 5. How the initiator proceeds if the responder rejects the early data.
