@@ -347,6 +347,7 @@ An attacker who does not know the PSK can replay early data, but cannot complete
 Until the TLS handshake has completed, the responder **MUST NOT** revoke or replace the SASL-HT token, and it **MUST NOT** count a failed authentication against the account.
 The responder **MAY** send the responder-msg before the TLS handshake has completed.
 It **MAY** also record the initiator-msgs that it received as early data in order to detect replays.
+This is only reliable if an Authentication Security Extension makes each initiator-msg unique, because an initiator that uses the same SASL-HT token again can otherwise send an identical initiator-msg.
 The responder **MUST NOT** act on the result of the authentication exchange in any other way until the TLS handshake has completed.
 
 If the responder rejects the early data, the TLS handshake continues as a handshake without early data ({{Section 4.3.10 of RFC9846}}).
@@ -435,7 +436,7 @@ The initiator **MUST** consider the authentication as failed in each of the foll
 
 * The initiator did not receive a success-response, or the success-response does not match the grammar.
 * The received responder-hashed-token is not equal to the value that the initiator calculated.
-* The responder-ase contains a mandatory Authentication Security Extension that the initiator does not support (see [](#authentication-security-extensions)).
+* The responder-ase contains a repeated key, or it contains a mandatory Authentication Security Extension that the initiator does not support (see [](#authentication-security-extensions)).
 
 If the responder has already indicated a successful outcome in such a case, the initiator **SHOULD** close the connection.
 
