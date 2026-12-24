@@ -261,7 +261,7 @@ initiator-msg-bare     = authcid
                          NUL initiator-ase
                          NUL
 authcid                = 1*255SAFE ;; MUST accept up to 255 octets
-authzid                = 1*255SAFE ;; MUST accept up to 255 octets
+authzid                = 1*SAFE    ;; MUST accept up to 255 octets
 initiator-ase          = key-value-pairs
 initiator-hashed-token = 1*OCTET ;; HT hash output length
 
