@@ -1,7 +1,7 @@
 ---
 title: "The Hashed Token SASL Mechanism"
-docName: "draft-ietf-kitten-sasl-ht-03-SNAPSHOT"
-date: 2026-12-22
+docName: "draft-ietf-kitten-sasl-ht-03"
+date: 2026-12-24
 
 ipr: trust200902
 area: Security
@@ -345,7 +345,7 @@ Therefore, the initiator **MUST NOT** send the initiator-msg as early data unles
 Early data can be replayed ({{Section 2.3 of RFC9846}}).
 An attacker who does not know the PSK can replay early data, but cannot complete the TLS handshake.
 Until the TLS handshake has completed, the responder **MUST NOT** revoke or replace the SASL-HT token, and it **MUST NOT** count a failed authentication against the account.
-The responder **MAY** send the responder-msg before the TLS handshake has completed.
+The responder **MAY** send the responder-msg and the outcome message before the TLS handshake has completed.
 It **MAY** also record the initiator-msgs that it received as early data in order to detect replays.
 This is only reliable if an Authentication Security Extension makes each initiator-msg unique, because an initiator that uses the same SASL-HT token again can otherwise send an identical initiator-msg.
 The responder **MUST NOT** act on the result of the authentication exchange in any other way until the TLS handshake has completed.
@@ -375,6 +375,7 @@ If either check fails, the authentication **MUST** fail.
 Unless the responder restricted the SASL-HT token to certain authorization identities when it issued the token, the token is permitted to be used for every authzid that the authcid is authorized to act as.
 If no authzid is provided, the authorization identity is derived from the authcid as described in {{RFC4422}}.
 It does not depend on the authorization identity that was in effect when the SASL-HT token was obtained.
+The authentication **MUST** also fail if the responder restricted the SASL-HT token to certain authorization identities and the derived authorization identity is not one of them.
 
 > For example, an entity that performed a strong authentication with a second factor can later act as a different authorization identity without repeating the second factor.
 
