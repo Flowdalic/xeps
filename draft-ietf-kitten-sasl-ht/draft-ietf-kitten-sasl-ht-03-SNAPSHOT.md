@@ -646,7 +646,13 @@ IANA is requested to add the following family of SASL mechanisms to the "SASL Me
 IANA is requested to add the following entry to the registration procedures of the "SASL Mechanisms" registry: For names beginning with "HT2-", see RFC XXXX.
 
 IANA is also requested to register the following members of this family in the same registry, with the same security considerations, published specification, contact, intended usage, and owner as the family:
-HT2-SHA-256-ENDP, HT2-SHA-256-UNIQ, HT2-SHA-256-EXPR, HT2-SHA-256-NONE, HT2-SHA-512-ENDP, HT2-SHA-512-EXPR, HT2-SHA3-512-ENDP, and HT2-SHA3-512-EXPR.
+
+~~~
+HT2-SHA-256-ENDP   HT2-SHA-512-ENDP   HT2-SHA3-512-ENDP
+HT2-SHA-256-UNIQ   HT2-SHA-512-UNIQ   HT2-SHA3-512-UNIQ
+HT2-SHA-256-EXPR   HT2-SHA-512-EXPR   HT2-SHA3-512-EXPR
+HT2-SHA-256-NONE   HT2-SHA-512-NONE   HT2-SHA3-512-NONE
+~~~
 
 
 --- back
