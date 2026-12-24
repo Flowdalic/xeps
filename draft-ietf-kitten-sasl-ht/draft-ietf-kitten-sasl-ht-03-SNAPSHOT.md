@@ -137,12 +137,14 @@ A hashed token is the output of the HMAC, i.e., the initiator-hashed-token or th
 
 ## Applicability
 
-Because this mechanism transports information that an attacker should not control, the HT mechanism **MUST** only be used over channels protected by Transport Layer Security (TLS, see {{RFC9846}}) or over similar integrity-protected and authenticated channels.
+The HT mechanism **MUST** only be used over channels that provide confidentiality, integrity protection, and authentication, such as channels protected by Transport Layer Security (TLS, see {{RFC9846}}).
+An attacker who can read an initiator-msg may be able to use it to authenticate as the initiator.
 The initiator **MUST** verify the channel authentication of the responder.
 The responder **MAY** verify the channel authentication of the initiator.
 If the initiator-msg is sent as early data (TLS 1.3 0-RTT data or QUIC 0-RTT data), the responder is authenticated by its knowledge of the TLS pre-shared key instead of by a certificate (see [](#use-of-tls-13-early-data)).
 
-Also, the application-protocol-specific extension that requests a new SASL-HT token **SHOULD** only be used over similarly protected channels.
+The SASL-HT token is a secret.
+The application-protocol-specific extension **MUST** only request and deliver SASL-HT tokens over channels with the same protection.
 
 HT mechanisms support proxy authorization: the initiator can send an authorization identity string (authzid, see {{RFC4422}}) to act as a different identity.
 
@@ -185,6 +187,9 @@ HT2-SHA-256-UNIQ     | SHA-256             | tls-unique
 HT2-SHA-256-NONE     | SHA-256             | No channel binding
 {: title="Examples of HT SASL mechanisms" }
 
+The registry of hash algorithms {{iana-hash-alg}} also contains truncated hash algorithms with a very short output, for example, sha-256-32.
+Such hash algorithms are not suitable for HT mechanisms, because an attacker could guess a hashed token that is so short.
+
 ## Channel Binding Considerations {#channel-binding-considerations}
 
 Not every channel binding type is applicable to every TLS version.
@@ -226,6 +231,9 @@ For example, a SASL-HT token obtained after a SCRAM authentication without chann
 Conversely, a SASL-HT token obtained after an authentication with channel binding can be used with an HT mechanism without channel binding, like HT2-SHA-256-NONE.
 When the responder issues a SASL-HT token, it evaluates the security of the connection over which the token was requested.
 To prevent an attacker from downgrading a later HT authentication exchange to a weaker cb-type, or to no channel binding at all, the token can be pinned to a specific HT mechanism (see [](#requirements-for-the-applicationprotocol-extension)).
+
+{{Section 4.1 of RFC9266}} permits the use of the tls-exporter channel binding for only one authentication mechanism instance per TLS connection.
+If an HT authentication with the cb-type 'EXPR' fails, the initiator therefore needs a new TLS connection before it uses tls-exporter again, for example, with SCRAM.
 
 The cb-type is part of the HT mechanism name, instead of using a generic "-PLUS" suffix as, e.g., SCRAM {{RFC5802}} does.
 This allows the SASL-HT token to be pinned to a precise mechanism, including the channel binding type, and avoids the need for a separate negotiation of the channel binding type.
@@ -305,13 +313,20 @@ The definitions of the initiator-hashed-token and of the responder-hashed-token 
 * "Initiator" and "Responder" stand for the US-ASCII octets of these words, without a terminating null octet.
 * cb-data is the channel binding data of the selected channel binding type.
 
+The cb-data is the raw value that the specification of the channel binding type defines, for example, the 32 octets of exported keying material for the cb-type 'EXPR' ({{Section 2 of RFC9266}}).
+It does not include the channel binding unique prefix and the colon that are described in {{Section 2.1 of RFC5056}}.
+
+Both sides **MUST** use the SASL-HT token exactly as the responder issued it, without Unicode normalization and without decoding it, for example, from base64.
+Both sides **MUST** calculate the HMACs over the exact octets of the initiator-msg-bare and of the success-response-bare that were sent.
+The application protocol defines how the responder prepares the authcid before it looks up the SASL-HT tokens.
+
 Since neither the authcid, the authzid, nor the initiator-ase can contain a null octet, the initiator-msg-bare ends with the third null octet of the initiator-msg.
 The initiator-hashed-token consists of all remaining octets of the initiator-msg.
 As it is the output of the HMAC function, it may itself contain null octets.
 The initiator-hashed-token is exactly as long as the output of the selected HT hash algorithm.
-If the received initiator-hashed-token has a different length, the authentication **MUST** fail.
+If the received initiator-hashed-token has a different length, or if the initiator-msg does not match the grammar in any other way, the authentication **MUST** fail.
 
-### Use of TLS 1.3 Early Data {#use-of-tls-13-early-data}
+### Use of Early Data {#use-of-tls-13-early-data}
 
 In this document, early data refers to TLS 1.3 0-RTT early data {{RFC9846}} and to application data that is sent in QUIC 0-RTT packets ({{Section 4.6 of RFC9001}}).
 
@@ -329,8 +344,10 @@ Therefore, the initiator **MUST NOT** send the initiator-msg as early data unles
 
 Early data can be replayed ({{Section 2.3 of RFC9846}}).
 An attacker who does not know the PSK can replay early data, but cannot complete the TLS handshake.
-Until the TLS handshake has completed, the responder **MUST NOT** revoke the SASL-HT token or otherwise change its state, and **MUST NOT** count a failed authentication against the account.
-If the TLS handshake does not complete, the responder **MUST NOT** act on the result of the authentication exchange.
+Until the TLS handshake has completed, the responder **MUST NOT** revoke or replace the SASL-HT token, and it **MUST NOT** count a failed authentication against the account.
+The responder **MAY** send the responder-msg before the TLS handshake has completed.
+It **MAY** also record the initiator-msgs that it received as early data in order to detect replays.
+The responder **MUST NOT** act on the result of the authentication exchange in any other way until the TLS handshake has completed.
 
 If the responder rejects the early data, the TLS handshake continues as a handshake without early data ({{Section 4.3.10 of RFC9846}}).
 The initiator **MAY** then send an initiator-msg after the TLS handshake has completed.
@@ -342,18 +359,27 @@ Otherwise, the initiator **SHOULD** use a mechanism with channel binding, prefer
 
 ## Initiator Authentication
 
-Upon receiving the initiator-msg the responder calculates the value of initiator-hashed-token and compares it with the received value found in the initiator-msg. If both values are not equal, then authentication **MUST** fail immediately.
+Upon receiving the initiator-msg, the responder looks up the valid SASL-HT tokens of the authcid.
+A token is not valid if it is expired, revoked, or pinned to a mechanism other than the one in use (see [](#requirements-for-the-applicationprotocol-extension)).
+There can be several valid tokens, for example, one for each device of a user.
+The application-protocol-specific extension can provide data that narrows the lookup, for example, a client identifier.
 
-If both values are equal, the responder then checks the authzid.
+For each of these tokens, the responder calculates the initiator-hashed-token and compares it with the received value.
+If no calculated value is equal to the received value, the authentication **MUST** fail immediately.
+Otherwise, the responder uses the matching token to calculate the responder-hashed-token.
+
+The responder then checks the authzid.
 If an authzid is provided, the responder **MUST** verify that the authcid is authorized to act as this authzid and that the SASL-HT token is permitted to be used for this authzid.
 If either check fails, the authentication **MUST** fail.
+Unless the responder restricted the SASL-HT token to certain authorization identities when it issued the token, the token is permitted to be used for every authzid that the authcid is authorized to act as.
 If no authzid is provided, the authorization identity is derived from the authcid as described in {{RFC4422}}.
 It does not depend on the authorization identity that was in effect when the SASL-HT token was obtained.
 
 > For example, an entity that performed a strong authentication with a second factor can later act as a different authorization identity without repeating the second factor.
 
 Finally, the responder processes the Initiator Authentication Security Extensions as described in [](#authentication-security-extensions).
-If they contain a mandatory Authentication Security Extension that the responder does not support, the responder **MUST** fail the authentication with the failure-description "unknown-mandatory-ase".
+If they contain a mandatory Authentication Security Extension that the responder does not support, the responder **MUST** fail the authentication.
+If the responder sends a failure-response in this case, the failure-description **SHOULD** be "unknown-mandatory-ase".
 
 If all checks succeed, the initiator has been successfully authenticated.
 
@@ -404,9 +430,14 @@ The initiator also knows that neither the initiator-msg-bare nor the success-res
 With the cb-types 'ENDP' and 'NONE', the success-response is not bound to the TLS connection.
 It then does not prove that the peer of the current TLS connection knows the SASL-HT token.
 
-The initiating entity **MUST** verify the responder-msg using the responder-hashed-token to achieve mutual authentication.
-If this verification fails, the initiator **MUST** consider the authentication as failed.
-If the verification succeeds, but the Responder Authentication Security Extensions contain a mandatory Authentication Security Extension that the initiator does not support, the initiator **MUST** abort the authentication exchange (see [](#authentication-security-extensions)).
+The initiator **MUST** verify the responder-hashed-token to achieve mutual authentication.
+The initiator **MUST** consider the authentication as failed in each of the following cases, even if the responder indicated a successful outcome:
+
+* The initiator did not receive a success-response, or the success-response does not match the grammar.
+* The received responder-hashed-token is not equal to the value that the initiator calculated.
+* The responder-ase contains a mandatory Authentication Security Extension that the initiator does not support (see [](#authentication-security-extensions)).
+
+If the responder has already indicated a successful outcome in such a case, the initiator **SHOULD** close the connection.
 
 ### Failure Response
 
@@ -421,6 +452,11 @@ failure-description     = "unknown-user" /
 failure-description-ext = 1*SAFE ;; additional custom failure reasons
 ~~~
 
+SASL does not allow additional data in the outcome message of a failed authentication ({{Section 3.6 of RFC4422}}).
+Therefore, the responder sends the failure-response as a challenge, and the initiator answers it with an empty response.
+The responder then indicates that the authentication failed.
+The responder **MAY** also indicate the failure without sending a failure-response, which saves a round trip.
+
 The failure-descriptions have the following meaning:
 
 * "unknown-user": The responder does not know the authcid.
@@ -428,7 +464,7 @@ The failure-descriptions have the following meaning:
 * "unknown-mandatory-ase": The initiator-ase contains a mandatory Authentication Security Extension that the responder does not support.
 * "other-error": Any other reason, for example, that the authcid is not authorized to act as the authzid.
 
-The initiator treats an unrecognized failure-description as "other-error".
+The initiator compares failure-descriptions case-sensitively and treats an unrecognized one as "other-error".
 The responder can send "other-error" instead of the actual reason to avoid disclosing information.
 To hide whether an account exists, the responder has to send the same failure-description for an unknown user and for an invalid token.
 
@@ -469,6 +505,11 @@ An ASE is mandatory if its key begins with the US-ASCII string "mandatory-".
 If a message contains a mandatory ASE that the recipient does not support, the recipient **MUST** fail the authentication.
 All other ASEs are optional.
 The recipient **MUST** ignore optional ASEs that it does not support.
+
+This document does not define any ASEs, and it does not create a registry for their keys.
+An application-protocol-specific extension can define ASEs for its application protocol.
+The definition of an ASE specifies its key, the format and meaning of its value, and whether the initiator, the responder, or both send it.
+The prefix "mandatory-" is part of the key.
 
 # Requirements for the Application-Protocol Extension {#requirements-for-the-applicationprotocol-extension}
 
@@ -514,8 +555,9 @@ This profile **MUST** specify the following:
 If a SASL-HT token is pinned to a mechanism with the cb-type 'NONE' so that it can be used in early data, no authentication exchange that uses this token is bound to the TLS connection.
 This also holds on a connection on which the responder rejected the early data.
 
-A SASL-HT token that was used in early data **SHOULD** be replaced by a new token after the TLS handshake of that connection has completed.
-An application-protocol-specific extension that allows early data **SHOULD** provide a way to do so.
+If a SASL-HT token was used in early data, the responder **SHOULD** replace it with a new token after the TLS handshake of that connection has completed.
+This limits how long an attacker who later learns the TLS PSK can use the initiator-msg (see [](#security-considerations)).
+An application-protocol-specific extension that allows early data **SHOULD** provide a way for the responder to replace the token.
 
 # Security Considerations {#security-considerations}
 
@@ -601,6 +643,9 @@ IANA is requested to add the following family of SASL mechanisms to the "SASL Me
 > Security AD).
 
 IANA is requested to add the following entry to the registration procedures of the "SASL Mechanisms" registry: For names beginning with "HT2-", see RFC XXXX.
+
+IANA is also requested to register the following members of this family in the same registry, with the same security considerations, published specification, contact, intended usage, and owner as the family:
+HT2-SHA-256-ENDP, HT2-SHA-256-UNIQ, HT2-SHA-256-EXPR, HT2-SHA-256-NONE, HT2-SHA-512-ENDP, HT2-SHA-512-EXPR, HT2-SHA3-512-ENDP, and HT2-SHA3-512-EXPR.
 
 
 --- back
