@@ -455,7 +455,8 @@ failure-description-ext = 1*SAFE ;; additional custom failure reasons
 SASL does not allow additional data in the outcome message of a failed authentication ({{Section 3.6 of RFC4422}}).
 Therefore, the responder sends the failure-response as a challenge, and the initiator answers it with an empty response.
 The responder then indicates that the authentication failed.
-The responder **MAY** also indicate the failure without sending a failure-response, which saves a round trip.
+The responder **MAY** instead indicate the failure without sending a failure-response, which saves a round trip.
+In this case, the application protocol can convey the reason in its own error message.
 
 The failure-descriptions have the following meaning:
 
