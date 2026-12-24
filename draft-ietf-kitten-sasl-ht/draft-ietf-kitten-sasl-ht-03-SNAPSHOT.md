@@ -657,6 +657,66 @@ HT2-SHA-256-NONE   HT2-SHA-512-NONE   HT2-SHA3-512-NONE
 
 --- back
 
+# Test Vectors {#test-vectors}
+
+All values are hexadecimal unless they are enclosed in quotation marks.
+Line breaks within a value are for display purposes only.
+Both examples use the SASL-HT token "dGhpcyBpcyBhIHRlc3QgdG9rZW4", which is used as is and not decoded.
+
+HT2-SHA-256-NONE without authzid and without Authentication Security Extensions:
+
+~~~
+authcid: "user"
+cb-data: (empty)
+
+initiator-hmac-message:
+  496e69746961746f7275736572000000
+initiator-hashed-token:
+  f98d417675d5b481b13142855cafd0de1f3fc092ff9eecd3e4a8c74e29cf8168
+initiator-msg:
+  75736572000000f98d417675d5b481b13142855cafd0de1f3fc092ff9eecd3e4
+  a8c74e29cf8168
+
+responder-hmac-message:
+  526573706f6e646572757365720000000000
+responder-hashed-token:
+  7abe659a1c11d22d725fda209724dd78ce7548df8258cfc14348411284001170
+responder-msg:
+  00007abe659a1c11d22d725fda209724dd78ce7548df8258cfc1434841128400
+  1170
+~~~
+
+HT2-SHA-256-EXPR with authzid and Authentication Security Extensions:
+
+~~~
+authcid: "user"
+authzid: "admin"
+initiator-ase: "example=initiator"
+responder-ase: "example=responder"
+cb-data:
+  000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+
+initiator-hmac-message:
+  496e69746961746f72000102030405060708090a0b0c0d0e0f10111213141516
+  1718191a1b1c1d1e1f757365720061646d696e006578616d706c653d696e6974
+  6961746f7200
+initiator-hashed-token:
+  46145f4cafd24e54900401f02d41c0696c2e2cd76490f5367ea9f881fba45cc3
+initiator-msg:
+  757365720061646d696e006578616d706c653d696e69746961746f720046145f
+  4cafd24e54900401f02d41c0696c2e2cd76490f5367ea9f881fba45cc3
+
+responder-hmac-message:
+  526573706f6e646572000102030405060708090a0b0c0d0e0f10111213141516
+  1718191a1b1c1d1e1f757365720061646d696e006578616d706c653d696e6974
+  6961746f7200006578616d706c653d726573706f6e64657200
+responder-hashed-token:
+  12e9bfa051950130875065fcf02af22cf23d76dc2c769f9348650320415b940a
+responder-msg:
+  006578616d706c653d726573706f6e6465720012e9bfa051950130875065fcf0
+  2af22cf23d76dc2c769f9348650320415b940a
+~~~
+
 # Acknowledgments
 {:numbered="false"}
 
