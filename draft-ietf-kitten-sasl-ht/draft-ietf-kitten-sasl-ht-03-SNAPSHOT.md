@@ -179,7 +179,7 @@ The following table summarizes the applicability of the cb-types defined by this
 
 cb-type | TLS 1.2 and earlier                               | TLS 1.3
 --------|---------------------------------------------------|---------------------
-ENDP    | Applicable                                        | Applicable
+ENDP    | Applicable, not on resumed connections            | Applicable, not on resumed connections
 UNIQ    | Applicable                                        | **MUST NOT** be used
 EXPR    | Applicable if Extended Main Secret was negotiated | Applicable, **RECOMMENDED**
 NONE    | No channel binding                                | No channel binding
@@ -187,6 +187,12 @@ NONE    | No channel binding                                | No channel binding
 
 The tls-unique channel binding type is not defined for TLS 1.3 {{RFC9266}}.
 Hence, mechanisms with the cb-type 'UNIQ' **MUST NOT** be used over TLS 1.3 connections.
+
+The tls-server-end-point channel binding type is computed over the server's certificate as it appears in the server's Certificate message ({{Section 4.1 of RFC5929}}).
+On a connection established by session resumption, the server does not send a Certificate message.
+Examples are a TLS 1.3 handshake that uses a pre-shared key from an earlier connection ({{Section 2.2 of RFC9846}}) and a TLS 1.2 abbreviated handshake.
+Mechanisms with the cb-type 'ENDP' **MUST NOT** be used on connections on which the server did not send a Certificate message.
+As TLS 1.3 0-RTT early data requires a pre-shared key, this includes every connection that carries early data.
 
 When the initiator-msg is sent as TLS 1.3 0-RTT early data (see [Section 3.1](#initiator-first-message)), the TLS handshake has not been completed yet.
 The tls-exporter channel binding type {{RFC9266}} uses the exporter_secret, which is only derived after the server's Finished message ({{Sections 7.1 and 7.5 of RFC9846}}).
@@ -390,7 +396,7 @@ This document does not mandate a specific HT mechanism, because the deployment c
 The application-protocol-specific extension **SHOULD** make an HT mechanism with channel binding mandatory to implement, preferably one with the cb-type 'EXPR' (see [Section 2.1](#channel-binding-considerations)).
 
 A responder **SHOULD** only advertise HT mechanisms whose channel binding type is available on the current connection.
-For example, mechanisms with the cb-type 'UNIQ' are not advertised on TLS 1.3 connections, and mechanisms with the cb-type 'EXPR' are not advertised if the responder cannot obtain the tls-exporter channel binding data.
+For example, mechanisms with the cb-type 'UNIQ' are not advertised on TLS 1.3 connections, mechanisms with the cb-type 'ENDP' are not advertised on resumed connections, and mechanisms with the cb-type 'EXPR' are not advertised if the responder cannot obtain the tls-exporter channel binding data.
 Since the number of HT mechanisms can be large, application protocols with limits on the length of the mechanism list **MAY** define that only a subset of the supported HT mechanisms is advertised.
 If the SASL-HT token was pinned to a mechanism, then the initiator already knows which mechanism it needs to use.
 
