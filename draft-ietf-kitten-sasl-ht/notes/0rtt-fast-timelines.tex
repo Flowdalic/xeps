@@ -1,0 +1,234 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+
+\definecolor{early}{HTML}{C05A00}
+\definecolor{commit}{HTML}{B00020}
+\definecolor{usable}{HTML}{1B7F3B}
+\definecolor{attacker}{HTML}{6A1B9A}
+
+% Geometry of a timeline: client lifeline at x=0, server lifeline at x=\W,
+% one RTT = \U cm, time grows downwards.
+\def\W{7}
+\def\U{3.2}
+
+\tikzset{
+  msg/.style={-{Stealth[length=2.2mm]}, thick},
+  earlymsg/.style={msg, early, dashed},
+  attackmsg/.style={msg, attacker, dashed},
+  lbl/.style={font=\scriptsize, fill=white, fill opacity=0.85, text opacity=1, inner sep=1.5pt, align=center},
+  note/.style={font=\scriptsize, align=left, anchor=west, text width=4.3cm},
+  cnote/.style={font=\scriptsize, align=right, anchor=east},
+  commitnote/.style={note, text=commit, font=\scriptsize\bfseries, text width=5cm},
+  usablebox/.style={draw=usable, fill=usable!10, text=usable, thick,
+    font=\scriptsize\bfseries, rounded corners=2pt, anchor=east, inner sep=3pt},
+}
+
+% \cmsg{t}{label}: client -> server, sent at time t (RTT), arrives at t+0.5
+\newcommand{\cmsg}[3][msg]{%
+  \draw[#1] (0,{-(#2)*\U}) -- (\W,{-(#2+0.5)*\U})
+    node[lbl, pos=0.45] {#3};}
+% \smsg{t}{label}: server -> client, sent at time t, arrives at t+0.5
+\newcommand{\smsg}[3][msg]{%
+  \draw[#1] (\W,{-(#2)*\U}) -- (0,{-(#2+0.5)*\U})
+    node[lbl, pos=0.55] {#3};}
+% \snote{t}{text}: annotation right of the server lifeline at time t
+\newcommand{\snote}[3][note]{\node[#1] at ({\W+0.25},{-(#2)*\U}) {#3};}
+% \cnote{t}{text}: annotation left of the client lifeline at time t
+\newcommand{\cnote}[2]{\node[cnote] at (-0.25,{-(#1)*\U}) {#2};}
+% \usable{t}: "session usable" marker at the client at time t
+\newcommand{\usable}[1]{\node[usablebox] at (-0.25,{-(#1)*\U}) {session usable};}
+
+% \timeline[client name]{max RTT}: lifelines, headers and RTT axis
+\newcommand{\timeline}[2][Client]{%
+  \node[font=\small\bfseries] at (0,0.6) {#1};
+  \node[font=\small\bfseries] at (\W,0.6) {Server};
+  \draw[gray, thick] (0,0.3) -- (0,{-(#2)*\U-0.3});
+  \draw[gray, thick] (\W,0.3) -- (\W,{-(#2)*\U-0.3});
+  \foreach \t in {0,0.5,...,#2} {
+    \draw[gray!50, densely dotted] (-0.15,{-\t*\U}) -- ({\W+0.15},{-\t*\U});
+    \node[font=\tiny, gray, anchor=east] at (-2.9,{-\t*\U}) {\t\ RTT};
+  }
+}
+
+\title{SASL2, FAST and TLS~1.3 0-RTT: when is the session usable?}
+\author{Notes for draft-ietf-kitten-sasl-ht}
+\date{December 2026}
+
+\begin{document}
+\sloppy
+\maketitle
+
+\section*{Assumptions}
+\begin{itemize}
+  \item TLS~1.3 over TCP; the TCP handshake is not shown. Time is counted in
+        round trips (RTT) from the ClientHello.
+  \item The client pipelines: it remembers the stream features and sends its
+        stream header and \texttt{<authenticate/>} without waiting for the
+        server's features (XEP-0388, XEP-0509). Section~1 assumes the same
+        for RFC~6120 SASL. 0-RTT requires this anyway,
+        because the client has to know the mechanisms before it hears from
+        the server.
+  \item Except in Section~1, the SASL2 \texttt{<authenticate/>} element carries inline requests:
+        XEP-0198 stream resumption (\texttt{<resume/>}) or resource binding
+        (Bind~2, \texttt{<bind/>}). Their results (\texttt{<resumed/>},
+        \texttt{<bound/>}) are returned inside \texttt{<success/>}.
+  \item ``COMMIT'' marks the point where the server makes lasting changes:
+        it resumes the stream-management session (detaching it from any
+        other connection), binds the resource, rotates or consumes the token.
+  \item \textcolor{early}{Dashed orange} arrows are TLS 0-RTT early data.
+        Messages in braces are encrypted handshake messages.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\clearpage
+\section{Without FAST and without SASL2: RFC~6120 SASL with SCRAM}
+
+\begin{center}
+\begin{tikzpicture}
+  \timeline{4}
+  \cmsg{0}{ClientHello}
+  \smsg{0.5}{ServerHello, \{EncryptedExtensions\},\\\{Certificate\}, \{CertificateVerify\}, \{Finished\}}
+  \cmsg{1}{\{Finished\}, \texttt{<stream>},\\\texttt{<auth mechanism=SCRAM-SHA-256-PLUS>}\\client-first}
+  \snote{1.5}{handshake complete}
+  \smsg{1.5}{\texttt{<stream>}, \texttt{<features>},\\\texttt{<challenge>} server-first}
+  \cmsg{2}{\texttt{<response>}\\client-final}
+  \snote{2.5}{verify SCRAM proof (tls-exporter)}
+  \smsg{2.5}{\texttt{<success>}\\server-final}
+  \cnote{2.75}{stream restart\\(RFC~6120, Section~6.4.6)}
+  \cmsg{3}{new \texttt{<stream>},\\\texttt{<resume/>} or \texttt{<iq><bind/></iq>}}
+  \snote[commitnote]{3.75}{COMMIT: resume SM / bind}
+  \smsg{3.5}{\texttt{<stream>}, \texttt{<features>},\\\texttt{<resumed/>} or bind result,\\queued stanzas}
+  \usable{4}
+\end{tikzpicture}
+\end{center}
+
+SCRAM needs two SASL round trips. After \texttt{<success/>} the client has to
+restart the stream before it can resume the stream-management session
+(XEP-0198) or bind a resource, which costs another round trip. The session is
+usable after \textbf{4~RTT}. This assumes direct TLS (XEP-0368) and a client
+that pipelines, i.e.\ it sends \texttt{<auth/>} and, after the restart,
+\texttt{<resume/>} or the bind request without waiting for the stream
+features. A client that waits for the features after each stream header needs
+\textbf{6~RTT}; STARTTLS adds further round trips.
+
+% ---------------------------------------------------------------------------
+\clearpage
+\section{Without FAST: SASL2 with SCRAM}
+
+\begin{center}
+\begin{tikzpicture}
+  \timeline{3}
+  \cmsg{0}{ClientHello}
+  \smsg{0.5}{ServerHello, \{EncryptedExtensions\},\\\{Certificate\}, \{CertificateVerify\}, \{Finished\}}
+  \cmsg{1}{\{Finished\}, \texttt{<stream>},\\\texttt{<authenticate mech=SCRAM-SHA-256-PLUS>}\\client-first, \texttt{<resume/>} / \texttt{<bind/>}}
+  \snote{1.5}{handshake complete}
+  \smsg{1.5}{\texttt{<stream>}, \texttt{<challenge>}\\server-first}
+  \cmsg{2}{\texttt{<response>}\\client-final}
+  \snote{2.5}{verify SCRAM proof (tls-exporter)}
+  \snote[commitnote]{2.75}{COMMIT: resume SM / bind}
+  \smsg{2.5}{\texttt{<success><resumed/>}\dots,\\queued stanzas}
+  \usable{3}
+\end{tikzpicture}
+\end{center}
+
+SCRAM needs two SASL round trips, so the session is usable after
+\textbf{3~RTT}. A full TLS handshake (as shown) and a TLS resumption both take
+one round trip in TLS~1.3. Compared with RFC~6120 SASL, SASL2 saves the stream
+restart because resumption and binding are requested inline.
+
+% ---------------------------------------------------------------------------
+\clearpage
+\section{FAST after the handshake (no 0-RTT)}
+
+\begin{center}
+\begin{tikzpicture}
+  \timeline{2}
+  \cmsg{0}{ClientHello (PSK)}
+  \smsg{0.5}{ServerHello, \{EncryptedExtensions\}, \{Finished\}}
+  \cmsg{1}{\{Finished\}, \texttt{<stream>},\\\texttt{<authenticate mech=HT2-SHA-256-EXPR>}\\\texttt{<resume/>} / \texttt{<bind/>}}
+  \snote{1.5}{handshake complete\\verify HMAC (tls-exporter)}
+  \snote[commitnote]{1.75}{COMMIT: resume SM / bind}
+  \smsg{1.5}{\texttt{<stream>}, \texttt{<success><resumed/>}\dots,\\queued stanzas}
+  \usable{2}
+\end{tikzpicture}
+\end{center}
+
+The SASL-HT exchange is a single round trip, sent together with the client's
+TLS Finished. The session is usable after \textbf{2~RTT}, and the exchange is
+bound to this connection with tls-exporter (EXPR).
+
+% ---------------------------------------------------------------------------
+\clearpage
+\section{FAST in 0-RTT, lasting changes delayed until the client Finished}
+
+\begin{center}
+\begin{tikzpicture}
+  \timeline{2}
+  \cmsg[earlymsg]{0}{ClientHello (PSK)\\+ early data: \texttt{<stream>},\\\texttt{<authenticate mech=HT2-SHA-256-NONE>}\\\texttt{<resume/>} / \texttt{<bind/>}}
+  \snote{0.5}{verify HMAC (no channel binding)\\must not commit yet; \texttt{<resumed/>} and\\\texttt{<bound/>} are part of \texttt{<success/>},\\so \texttt{<success/>} has to wait as well}
+  \smsg{0.5}{ServerHello, \{EncryptedExtensions\}, \{Finished\}\\(+ \texttt{<stream>} header only)}
+  \cmsg{1}{(EndOfEarlyData), \{Finished\}}
+  \snote{1.5}{handshake complete}
+  \snote[commitnote]{1.75}{COMMIT: resume SM / bind}
+  \smsg{1.5}{\texttt{<success><resumed/>}\dots, queued stanzas}
+  \usable{2}
+\end{tikzpicture}
+\end{center}
+
+The session is usable after \textbf{2~RTT}, exactly as without 0-RTT. Nothing is
+gained, and the exchange is weaker: in early data only the cb-type NONE can be
+used, while the 1-RTT variant can use tls-exporter.
+
+A replayed copy of the early data does no harm here: the attacker cannot
+complete the TLS handshake (it knows neither the resumption PSK nor the
+client's ephemeral key), so the server never reaches the COMMIT point for it.
+
+% ---------------------------------------------------------------------------
+\clearpage
+\section{FAST in 0-RTT, lasting changes made immediately (insecure)}
+
+\begin{center}
+\begin{tikzpicture}
+  \timeline{1.5}
+  \cmsg[earlymsg]{0}{ClientHello (PSK)\\+ early data: \texttt{<stream>},\\\texttt{<authenticate mech=HT2-SHA-256-NONE>}\\\texttt{<resume/>} / \texttt{<bind/>}}
+  \snote{0.5}{verify HMAC (no channel binding)}
+  \snote[commitnote]{0.7}{COMMIT: resume SM / bind}
+  \smsg{0.5}{ServerHello, \{EncryptedExtensions\}, \{Finished\},\\\texttt{<stream>}, \texttt{<success><resumed/>}\dots,\\queued stanzas}
+  \usable{1}
+  \cmsg{1}{(EndOfEarlyData), \{Finished\}}
+  \snote{1.5}{handshake complete}
+\end{tikzpicture}
+\end{center}
+
+The session is usable after \textbf{1~RTT}. This one round trip is the entire
+0-RTT gain, and it is only obtained by committing before the server knows
+that the peer can complete the TLS handshake.
+
+\subsection*{Replay of the early data at a later time}
+
+\begin{center}
+\begin{tikzpicture}
+  \timeline[Attacker (no PSK)]{1.5}
+  \cmsg[attackmsg]{0}{copied ClientHello\\+ copied early data}
+  \snote{0.5}{verify HMAC: OK}
+  \snote[commitnote]{0.7}{COMMIT: resume SM / bind}
+  \snote{1.05}{$\rightarrow$ session moved away from the real client;\\queued stanzas go to a connection nobody can read}
+  \smsg{0.5}{ServerHello, \dots, \texttt{<success>}\dots,\\queued stanzas}
+  \cnote{1}{cannot decrypt,\\never sends Finished}
+  \snote{1.5}{handshake never completes}
+\end{tikzpicture}
+\end{center}
+
+The replay gives the attacker no access to the session, but every lasting
+change is repeated: the stream-management session is taken over by a dead
+connection, queued stanzas are lost to the real client, and token rotation or
+counters advance. TLS anti-replay (RFC~9846, Section~8) only guarantees
+at-most-once processing per server instance, so a replay to another cluster
+node is not caught by TLS.
+
+\end{document}
